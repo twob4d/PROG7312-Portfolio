@@ -14,6 +14,7 @@ public sealed class TelemetryService
     private readonly MeshConnectionSimulation _connections;
     private readonly HashSet<Guid> _contributing = [];
     private readonly TelemetryRingBuffer<DeviceTelemetry> _packets = new(16_384);
+    private readonly TelemetryHistoryIndex _sensorHistory = new(16_384);
     private readonly TelemetryRingBuffer<TelemetryPoint> _history = new(288);
     private readonly PacketRateCounter _arrivals = new();
     private double _moistureSum;
@@ -79,6 +80,7 @@ public sealed class TelemetryService
         }
         _connections.RecordReading(request.SensorId, now);
         _packets.Add(reading);
+        _sensorHistory.Add(reading);
         PacketAccepted?.Invoke(reading);
         _arrivals.Add(now);
         AcceptedPackets++;
@@ -172,5 +174,11 @@ public sealed class TelemetryService
     }
 
     public DeviceTelemetry[] GetRecentPackets() { lock (_sync) return _packets.ToArray(); }
+    public TelemetryHistoryResult GetSensorHistory(Guid sensorId, DateTimeOffset? from, DateTimeOffset? to,
+        int limit, bool demo = false)
+    {
+        if (demo && _guest is not null) return _guest.GetSensorHistory(sensorId, from, to, limit);
+        return _sensorHistory.Query(sensorId, from, to, limit);
+    }
     public JaggedBatchSnapshot GetJaggedBatchSnapshot() => _batches;
 }
