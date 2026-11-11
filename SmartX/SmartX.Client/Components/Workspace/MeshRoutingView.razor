@@ -1,0 +1,206 @@
+<section class="view active-view mesh-routing-view">
+    <div class="page-heading compact">
+        <div>
+            <span class="eyebrow">NETWORK TOPOLOGY &amp; MESH ROUTING</span>
+            <h1>Mesh command center.</h1>
+            <p>Trace a sensor to the gateway and inspect the live modeled network.</p>
+        </div>
+        <button type="button" class="secondary-button" @onclick="RefreshAsync" disabled="@Loading">Refresh network</button>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(Error))
+    {
+        <p class="mesh-error" role="alert">@Error</p>
+    }
+    @if (Topology is null)
+    {
+        <article class="panel mesh-loading" role="status">Loading mesh topology…</article>
+    }
+    else
+    {
+        <div class="mesh-stats">
+            <article class="panel"><span>ACTIVE NODES</span><strong>@ActiveCount / @(Topology.Nodes.Length - 1)</strong><small>Registered sensors</small></article>
+            <article class="panel"><span>MESH LINKS</span><strong>@Topology.Links.Length</strong><small>Modeled connections</small></article>
+            <article class="panel"><span>@(DisconnectedCount > 0 ? "MINIMUM SPANNING FOREST" : "MINIMUM SPANNING TREE")</span><strong>@Topology.TreeCost</strong><small>Combined link cost</small></article>
+            <article class="panel"><span>SELECTED ROUTE</span><strong>@(Topology.Route.Reachable ? Topology.Route.TotalCost.ToString() : "—")</strong><small>@(Topology.Route.Reachable ? $"{Math.Max(0, Topology.Route.NodeIds.Length - 1)} hops" : "No active path")</small></article>
+        </div>
+
+        <div class="mesh-control-panel panel">
+            <label for="mesh-sensor">Trace sensor</label>
+            <select id="mesh-sensor" @bind="SelectedSensorId" @bind:after="SelectionChangedAsync">
+                @foreach (var sensor in Sensors.OrderBy(s => s.Name))
+                {
+                    <option value="@sensor.Id">@sensor.Name · @sensor.MacAddress</option>
+                }
+            </select>
+            <span class="mesh-control-note">Use the unique MAC address shown beside each sensor. Routes recalculate when connection status changes.</span>
+        </div>
+        <div class="mesh-control-panel mesh-outage-control panel">
+            <label for="mesh-outage">Test node outage</label>
+            <select id="mesh-outage" @bind="SimulatedOutageId" @bind:after="OutageChangedAsync">
+                <option value="">None · live status</option>
+                @foreach (var sensor in Sensors.OrderBy(s => s.Name))
+                {
+                    <option value="@sensor.Id">@sensor.Name · @sensor.MacAddress</option>
+                }
+            </select>
+            <span class="mesh-control-note">Read-only scenario. Removes this node’s links and recalculates gateway reachability and routes.</span>
+        </div>
+        @if (Topology.SimulatedOfflineSensorId is Guid failedId)
+        {
+            <p class="mesh-scenario-banner" role="status">Outage scenario: @Node(failedId.ToString("N")).Name is treated as offline. Live sensor status is unchanged.</p>
+        }
+
+        <div class="mesh-main-grid">
+            <article class="panel mesh-graph-panel">
+                <div class="panel-heading"><div><span class="panel-kicker">WEIGHTED GRAPH · LIVE TOPOLOGY</span><h2>Active network</h2></div><div class="mesh-layout-actions"><small>Updated @Topology.GeneratedAt.ToLocalTime().ToString("HH:mm:ss")</small><button type="button" class="mesh-reset-layout" @onclick="ResetLayout" disabled="@(_manualPositions.Count == 0)">Reset layout</button></div></div>
+                <div class="mesh-graph-scroll" role="region" tabindex="0" aria-label="Sensor mesh graph">
+                    <div class="mesh-canvas-overlay"><span class="mesh-canvas-live"><i></i> NETWORK MAP</span><small>Drag nodes to rearrange · Select to trace</small></div>
+                    <svg @ref="_graphSvg" viewBox="0 0 1100 780" role="img" aria-label="Gateway and draggable sensor nodes with route and minimum spanning tree links" @onpointermove="MoveNodeDrag" @onpointerup="EndNodeDragAsync" @onpointercancel="EndNodeDragAsync">
+                        <defs>
+                            <symbol id="mesh-icon-gateway" viewBox="0 0 24 24" fill="none" stroke="#285447" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="2" /><rect x="3" y="13" width="18" height="7" rx="2" /><circle cx="7" cy="7.5" r=".8" /><circle cx="7" cy="16.5" r=".8" /><path d="M12 7.5h6M12 16.5h6" /></symbol>
+                            <symbol id="mesh-icon-solar" viewBox="0 0 24 24" fill="none" stroke="#285447" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11h14l2 9H3l2-9ZM8 11l-1 9m9-9 1 9M4 15h16M12 3v2M5 5l2 2m12-2-2 2" /><path d="M9 8a3 3 0 0 1 6 0" /></symbol>
+                            <symbol id="mesh-icon-temperature" viewBox="0 0 24 24" fill="none" stroke="#285447" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14V5a3 3 0 0 1 6 0v9a5 5 0 1 1-6 0ZM12 7v10m6-11h3m-3 4h2" /><circle cx="12" cy="18" r="1" /></symbol>
+                            <symbol id="mesh-icon-valve" viewBox="0 0 24 24" fill="none" stroke="#285447" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h4l10 8h4v-8h-4L7 18H3v-8ZM12 14V5M7 5h10M12 3v4" /></symbol>
+                            <symbol id="mesh-icon-pump" viewBox="0 0 24 24" fill="none" stroke="#285447" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="12" r="7" /><path d="M11 5v7l5 3M18 9h3v6h-3M4 12H2" /></symbol>
+                            <symbol id="mesh-icon-relay" viewBox="0 0 24 24" fill="none" stroke="#285447" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="6" width="16" height="12" rx="2" /><path d="M8 10h3l2 4h3M7 3v3m10-3v3M7 18v3m10-3v3" /></symbol>
+                            <symbol id="mesh-icon-power" viewBox="0 0 24 24" fill="none" stroke="#285447" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m13 2-8 12h6l-1 8 9-13h-7l1-7Z" /></symbol>
+                            <symbol id="mesh-icon-security" viewBox="0 0 24 24" fill="none" stroke="#285447" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 8 3v6c0 5-4 8-8 11-4-3-8-6-8-11V5l8-3Z" /><path d="m8 12 3 3 5-6" /></symbol>
+                            <symbol id="mesh-icon-water" viewBox="0 0 24 24" fill="none" stroke="#285447" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2S5 10 5 15a7 7 0 0 0 14 0c0-5-7-13-7-13ZM8 15a4 4 0 0 0 4 4" /></symbol>
+                            <symbol id="mesh-icon-grow" viewBox="0 0 24 24" fill="none" stroke="#285447" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21v-9M12 16C5 16 4 11 5 6c5 0 8 3 7 10ZM12 13c0-5 3-8 8-9 1 5-1 9-8 9Z" /></symbol>
+                            <symbol id="mesh-icon-sensor" viewBox="0 0 24 24" fill="none" stroke="#285447" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2" /><path d="M9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4" /><circle cx="12" cy="12" r="2" /></symbol>
+                        </defs>
+                        @foreach (var link in VisibleLinks.OrderBy(LinkLayer))
+                        {
+                            var first = Position(link.From);
+                            var second = Position(link.To);
+                            <line x1="@first.X" y1="@first.Y" x2="@second.X" y2="@second.Y" class="@LinkClass(link)" />
+                        }
+                        @foreach (var node in VisibleNodes)
+                        {
+                            var position = Position(node.Id);
+                            <g @key="node.Id" class="mesh-graph-node @(node.Id == "gateway" ? "is-gateway" : node.Status == "offline" ? "is-offline" : node.Id == Topology.Route.TargetId ? "is-selected" : node.Status == "warning" ? "is-warning" : "") @(_dragNodeId == node.Id ? "is-dragging" : "")"
+                               transform="translate(@position.X @position.Y)" tabindex="@(node.SensorId is null ? -1 : 0)" role="@(node.SensorId is null ? "img" : "button")"
+                               aria-label="@(node.SensorId is null ? "Central gateway" : $"{node.Name}, {node.Status}, {node.SignalStrength}% signal. Select to trace route.")"
+                               @onkeydown="e => OnNodeKeyDownAsync(e, node.Id)" @onpointerdown="e => BeginNodeDrag(e, node.Id)" @onpointerdown:preventDefault="true">
+                                <title>@node.Name · @(node.Id == "gateway" ? "Gateway" : $"{node.MacAddress} · {node.Status} · {node.SignalStrength}% signal")</title>
+                                <circle class="mesh-node-core" r="@(node.Id == "gateway" ? 34 : 27)" />
+                                @if (node.SensorId is not null)
+                                {
+                                    <circle class="mesh-node-status" cx="21" cy="-21" r="5" />
+                                }
+                                <use class="mesh-node-icon" href="@($"#mesh-icon-{IconKind(node)}")" x="-17" y="-17" width="34" height="34" />
+                                <g class="mesh-node-caption @(DenseGraph && node.Id != "gateway" && node.Id != Topology.Route.TargetId && node.Status != "offline" ? "is-collapsed" : "")" transform="translate(0 43)">
+                                    <rect x="@(-CaptionWidth(node) / 2)" y="0" width="@CaptionWidth(node)" height="48" rx="7" />
+                                    <text class="mesh-node-name" y="19">@(node.Id == "gateway" ? "SXM gateway" : node.Name)</text>
+                                    <text class="mesh-node-meta" y="36">@(node.Id == "gateway" ? "CENTRAL HUB" : node.MacAddress)</text>
+                                </g>
+                            </g>
+                        }
+                    </svg>
+                </div>
+                <div class="mesh-graph-legend"><span><i class="mesh-key route"></i>Shortest route</span><span><i class="mesh-key tree"></i>Minimum spanning tree</span><span><i class="mesh-key other"></i>Other link</span><span><i class="mesh-key offline"></i>Offline</span></div>
+                <p class="mesh-model-note">Link costs estimate energy from location and signal strength; they are not measured radio distances. The graph refreshes from live device status. Up to 48 nodes are drawn for readability; route and tree totals use the full network.</p>
+            </article>
+            <aside class="panel mesh-route-panel">
+                <div class="panel-heading"><div><span class="panel-kicker">SHORTEST PATH · DIJKSTRA</span><h2>Sensor to gateway</h2></div></div>
+                <div class="mesh-route-detail">
+                    @if (Topology.Route.Reachable)
+                    {
+                        <ol class="mesh-route-steps">
+                            @foreach (string id in Topology.Route.NodeIds.Reverse())
+                            {
+                                var node = Node(id);
+                                <li><strong>@node.Name</strong><small>@(id == "gateway" ? "Central gateway" : node.MacAddress)</small></li>
+                            }
+                        </ol>
+                        <p class="mesh-route-summary">@Math.Max(0, Topology.Route.NodeIds.Length - 1) hops · cost @Topology.Route.TotalCost</p>
+                        @if (Topology.Route.NodeIds.Length > 1)
+                        {
+                            <p class="mesh-next-hop">Next hop: <strong>@Node(Topology.Route.NodeIds[^2]).Name</strong></p>
+                        }
+                    }
+                    else
+                    {
+                        <p class="mesh-empty">This sensor cannot currently reach the gateway. Check the outage and connectivity lists below.</p>
+                    }
+                </div>
+                <div class="mesh-tree-summary"><span class="panel-kicker">KRUSKAL @(DisconnectedCount > 0 ? "MINIMUM SPANNING FOREST" : "MINIMUM SPANNING TREE")</span><strong>@Topology.MinimumSpanningTree.Length links · cost @Topology.TreeCost</strong><p>Lowest combined modeled link cost across each connected component. The selected sensor’s path on this tree costs @(Topology.TreeRoute.Reachable ? Topology.TreeRoute.TotalCost.ToString() : "unavailable"). Dijkstra can use extra links to find a cheaper individual route.</p></div>
+            </aside>
+        </div>
+
+        <article class="panel mesh-discovery-panel">
+            <div class="panel-heading"><div><span class="panel-kicker">BREADTH-FIRST SEARCH · GATEWAY DISCOVERY</span><h2>Connectivity &amp; failover</h2></div></div>
+            <div class="mesh-discovery-stats">
+                <span><strong>@(Topology.Traversal.BreadthFirstOrder.Length - 1)</strong> reachable sensors</span>
+                <span><strong>@DisconnectedCount</strong> disconnected sensors</span>
+                <span><strong>@OfflineCount</strong> offline sensors</span>
+            </div>
+            <div class="mesh-discovery-columns">
+                <div><h3>Gateway discovery order</h3>
+                    <ol class="mesh-discovery-list">
+                        @foreach (string id in Topology.Traversal.BreadthFirstOrder.Where(id => id != "gateway").Take(30))
+                        {
+                            var node = Node(id);
+                            <li><strong>@node.Name</strong><span>@Topology.Traversal.HopCountById[id] hop(s) · @node.MacAddress</span></li>
+                        }
+                    </ol>
+                    @if (Topology.Traversal.BreadthFirstOrder.Length > 31)
+                    {
+                        <p class="mesh-list-more">Showing first 30 of @(Topology.Traversal.BreadthFirstOrder.Length - 1) reachable sensors.</p>
+                    }
+                </div>
+                <div><h3>Cannot reach gateway</h3>
+                    @if (Topology.Traversal.UnreachableNodeIds.Length == 0)
+                    {
+                        <p class="mesh-empty">All registered sensors are reachable.</p>
+                    }
+                    else
+                    {
+                        <ul class="mesh-discovery-list mesh-unreachable-list">
+                            @foreach (string id in Topology.Traversal.UnreachableNodeIds.Take(30))
+                            {
+                                var node = Node(id);
+                                <li><strong>@node.Name</strong><span>@(node.Status == "offline" ? "Offline" : "Disconnected") · @node.MacAddress</span></li>
+                            }
+                        </ul>
+                        @if (Topology.Traversal.UnreachableNodeIds.Length > 30)
+                        {
+                            <p class="mesh-list-more">Showing first 30 of @Topology.Traversal.UnreachableNodeIds.Length unavailable sensors.</p>
+                        }
+                    }
+                </div>
+            </div>
+        </article>
+
+        <article class="panel mesh-history-panel">
+            <div class="panel-heading"><div><span class="panel-kicker">AVL TREE · TIMESTAMP RANGE QUERY</span><h2>Sensor telemetry history</h2></div><span class="mono">@(History?.RetainedReadings ?? 0) retained for sensor</span></div>
+            <div class="mesh-history-filters">
+                <label>From <input type="datetime-local" value="@FromLocal" @onchange="e => FromLocal = e.Value?.ToString() ?? string.Empty" /></label>
+                <label>To <input type="datetime-local" value="@ToLocal" @onchange="e => ToLocal = e.Value?.ToString() ?? string.Empty" /></label>
+                <label>Show <select @bind="HistoryLimit"><option value="25">25</option><option value="50">50</option><option value="100">100</option><option value="500">500</option></select></label>
+                <button type="button" class="primary-button" @onclick="LoadHistoryAsync" disabled="@Loading">Apply range</button>
+                <button type="button" class="secondary-button" @onclick="ClearRangeAsync">Clear</button>
+            </div>
+            @if (History is not null)
+            {
+                <p class="mesh-history-count">Showing @History.Readings.Length newest of @History.TotalMatches matching retained readings.</p>
+                @if (History.Readings.Length == 0)
+                {
+                    <p class="mesh-empty">No readings match this range for the selected sensor.</p>
+                }
+                else
+                {
+                    <div class="mesh-history-scroll">
+                        <table><thead><tr><th>Timestamp</th><th>Metric</th><th>Value</th></tr></thead>
+                            <tbody>@foreach (var reading in History.Readings)
+                            {
+                                <tr><td><time datetime="@reading.Timestamp.ToString("O")">@reading.Timestamp.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")</time></td><td>@reading.Metric</td><td>@reading.DisplayValue</td></tr>
+                            }</tbody>
+                        </table>
+                    </div>
+                }
+            }
+        </article>
+    }
+</section>
