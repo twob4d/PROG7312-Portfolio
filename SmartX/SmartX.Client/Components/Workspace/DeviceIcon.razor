@@ -29,6 +29,9 @@
             case "water":
                 <path d="M12 2S5 10 5 15a7 7 0 0 0 14 0c0-5-7-13-7-13ZM8 15a4 4 0 0 0 4 4" />
                 break;
+            case "grow":
+                <path d="M12 21v-9M12 16C5 16 4 11 5 6c5 0 8 3 7 10ZM12 13c0-5 3-8 8-9 1 5-1 9-8 9Z" />
+                break;
             default:
                 <rect x="6" y="6" width="12" height="12" rx="0" />
                 <path d="M9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4" />
@@ -40,26 +43,11 @@
 
 @code {
     [Parameter, EditorRequired] public SensorDevice Device { get; set; } = default!;
-    private string IconKind
-    {
-        get
-        {
-            string name = Device.Name.ToLowerInvariant();
-            if (name.Contains("solar")) return "solar";
-            if (name.Contains("cold") || name.Contains("temperature")) return "temperature";
-            if (Device.ControlMetric == "pump") return "pump";
-            if (Device.ControlMetric == "relay") return "relay";
-            if (name.Contains("valve") || Device.Category == "Actuator") return "valve";
-            if (Device.Category == "Power") return "power";
-            if (Device.Category == "Security") return "security";
-            if (name.Contains("reservoir") || name.Contains("moisture") || Device.Category == "Environment") return "water";
-            return "sensor";
-        }
-    }
+    private string IconKind => SensorIconClassifier.For(Device);
     private string IconLabel => IconKind switch
     {
         "solar" => "Solar panel", "temperature" => "Temperature sensor",
         "valve" => "Valve actuator", "pump" => "Water pump", "relay" => "Smart relay", "power" => "Power meter",
-        "security" => "Security sensor", "water" => "Moisture sensor", _ => "Sensor"
+        "security" => "Security sensor", "water" => "Moisture sensor", "grow" => "Grow bed sensor", _ => "Sensor"
     };
 }
