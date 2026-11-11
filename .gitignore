@@ -1,0 +1,11 @@
+.vs/
+*.user
+*.suo
+
+**/bin/
+**/obj/
+
+.data-protection/
+App_Data/
+artifacts/
+
