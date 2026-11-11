@@ -39,6 +39,9 @@
             <div hidden="@(CurrentView != WorkspaceView.CommandStream)">
                 <CommandStreamView Active="@(CurrentView == WorkspaceView.CommandStream)" ReadOnly="ReadOnly" />
             </div>
+            <div hidden="@(CurrentView != WorkspaceView.MeshRouting)">
+                <MeshRoutingView Active="@(CurrentView == WorkspaceView.MeshRouting)" Sensors="Sensors" />
+            </div>
             <div hidden="@(CurrentView != WorkspaceView.Deployment)">
                 @if (Topology is null)
                 {
