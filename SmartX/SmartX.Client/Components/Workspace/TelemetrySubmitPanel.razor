@@ -1,0 +1,21 @@
+@inject SmartX.Client.Services.GatewayApi Api
+
+<article class="panel telemetry-submit-panel">
+    <div class="panel-heading"><div><span class="panel-kicker">API INGESTION</span><h2>Send a sensor reading</h2></div></div>
+    <div class="telemetry-submit-form">
+        <label>Device <select aria-label="Device" @bind="SensorId" @bind:after="SelectMetric" disabled="@ReadOnly">
+            @foreach (var sensor in Sensors) { <option value="@sensor.Id">@sensor.Name</option> }
+        </select></label>
+        @if (Selected?.Category == "Environment")
+        {
+            <label>Metric <select aria-label="Metric" @bind="Metric" disabled="@ReadOnly"><option value="moisture">Moisture %</option><option value="temperature">Temperature °C</option></select></label>
+        }
+        @if (Selected?.Category is "Actuator" or "Security")
+        {
+            <label>State <select aria-label="State" @bind="State" disabled="@ReadOnly"><option value="true">Active</option><option value="false">Inactive</option></select></label>
+        }
+        else { <label>Value <input aria-label="Value" type="number" step="any" @bind="Value" disabled="@ReadOnly" /></label> }
+        <button type="button" class="primary-button" disabled="@(ReadOnly || Busy)" @onclick="SendAsync">@(Busy ? "Sending…" : "Send to API")</button>
+    </div>
+    <p role="status">@(ReadOnly ? "Guest demo is read-only. Sign in to submit readings." : Status)</p>
+</article>

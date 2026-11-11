@@ -1,0 +1,14 @@
+<Router AppAssembly="typeof(Program).Assembly">
+    <Found Context="routeData">
+        <RouteView RouteData="routeData" />
+        <FocusOnNavigate RouteData="routeData" Selector="h1" />
+    </Found>
+    <NotFound>
+        <PageTitle>Not found - Smart-X</PageTitle>
+        <main class="not-found">
+            <span class="eyebrow">ROUTE NOT FOUND</span>
+            <h1>This gateway route does not exist.</h1>
+            <a href="/">Return to Smart-X</a>
+        </main>
+    </NotFound>
+</Router>

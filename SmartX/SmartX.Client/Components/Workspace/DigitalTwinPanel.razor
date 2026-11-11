@@ -1,0 +1,62 @@
+<article class="panel digital-twin-panel @(FacilityAttention ? "twin-alert" : string.Empty)">
+    <div class="panel-heading">
+        <div>
+            <span class="panel-kicker">LIVE FACILITY MODEL</span>
+            <h2>Digital twin</h2>
+        </div>
+        <span class="status-chip @(FacilityAttention ? "status-chip--danger" : string.Empty)">
+            <i></i>@(Snapshot.OverThreshold ? "Load event" : FacilityAttention ? "Radio alert" : "Facility synchronised")
+        </span>
+    </div>
+    <div class="digital-twin-body">
+        <div class="twin-floor" @key="Snapshot.Latest.Timestamp" role="img"
+             aria-label="Top-down digital twin of the Smart-X facility">
+            <section class="twin-room twin-hydroponics">
+                <header><span>Hydroponics</span><i class="twin-node"></i></header>
+                <strong>@HydroMoisture%</strong>
+                <small>@SensorCount("Hydroponics") linked devices - moisture</small>
+            </section>
+            <section class="twin-room twin-rooftop">
+                <header><span>Rooftop solar</span><i class="twin-node"></i></header>
+                <strong>@SolarPower W</strong>
+                <small>@SensorCount("Rooftop") linked devices - generation</small>
+            </section>
+            <section class="twin-room twin-storage">
+                <header><span>Cold storage</span><i class="twin-node"></i></header>
+                <strong>@ColdRoomTemperature°C</strong>
+                <small>@SensorCount("Storage") linked devices - climate</small>
+            </section>
+            <section class="twin-room twin-utilities @(Snapshot.OverThreshold ? "room-alert" : string.Empty)">
+                <header><span>Utilities</span><i class="twin-node"></i></header>
+                <strong>@Snapshot.AggregatePower W</strong>
+                <small>@(Snapshot.OverThreshold ? "Above safe load" : "Load balanced")</small>
+            </section>
+            <div class="twin-corridor twin-corridor-horizontal"></div>
+            <div class="twin-corridor twin-corridor-vertical"></div>
+            <div class="twin-gateway">
+                <span class="twin-gateway-pulse"></span>
+                <strong>SXM</strong>
+                <small>EDGE CORE</small>
+            </div>
+        </div>
+        <aside class="twin-readouts">
+            <div>
+                <span>Facility state</span>
+                <strong>@(FacilityAttention ? "Attention" : "Nominal")</strong>
+            </div>
+            <div>
+                <span>Valve state</span>
+                <strong>@ValveState</strong>
+            </div>
+            <div>
+                <span>Mesh health</span>
+                <strong>@Snapshot.Stats.MeshHealth.ToString("0")%</strong>
+            </div>
+            <div>
+                <span>Twin timestamp</span>
+                <strong>@Snapshot.Latest.Timestamp.ToLocalTime().ToString("HH:mm:ss")</strong>
+            </div>
+            <p>Rooms show their last recorded readings. Device health and radio events come from the gateway. Offline readings remain last-known values; current totals exclude them.</p>
+        </aside>
+    </div>
+</article>

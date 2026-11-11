@@ -1,0 +1,11 @@
+<span class="signal-bars" title="@($"{Strength}% signal")">
+    @for (int index = 1; index <= 4; index++)
+    {
+        <i class="@(index <= ActiveBars ? "on" : "")"></i>
+    }
+</span>
+
+@code {
+    [Parameter] public int Strength { get; set; }
+    private int ActiveBars => Strength <= 0 ? 0 : Strength > 88 ? 4 : Strength > 70 ? 3 : Strength > 50 ? 2 : 1;
+}

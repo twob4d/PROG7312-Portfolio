@@ -1,0 +1,59 @@
+<section class="view active-view">
+    <div class="page-heading compact">
+        <div>
+            <span class="eyebrow">DEVICE REGISTRY</span>
+            <h1>Connected sensors.</h1>
+            <p>Manage every device publishing data to this gateway.</p>
+        </div>
+        <button class="primary-button" type="button" @onclick="RegisterRequested" disabled="@ReadOnly">+ Register device</button>
+    </div>
+    <div class="toolbar">
+        <label class="search-box">
+            <span>⌕</span>
+            <input type="search" placeholder="Search devices, MAC or location" @bind="SearchText" @bind:event="oninput" />
+        </label>
+        <select @bind="CategoryFilter">
+            <option value="all">All categories</option>
+            <option>Environment</option>
+            <option>Power</option>
+            <option>Actuator</option>
+            <option>Security</option>
+        </select>
+    </div>
+    <article class="panel sensor-table-panel">
+        <div class="data-table">
+            <div class="table-head sensor-columns">
+                <span>Device</span>
+                <span>MAC address</span>
+                <span>Location</span>
+                <span>Category</span>
+                <span>Signal</span>
+                <span>Status</span>
+            </div>
+            @foreach (SensorDevice sensor in FilteredSensors)
+            {
+                <div class="sensor-row sensor-columns">
+                    <span class="device-name">
+                        <DeviceIcon Device="sensor" />@sensor.Name</span>
+                    <span class="mac">@sensor.MacAddress</span>
+                    <span>@sensor.Location</span>
+                    <span class="category-tag">@sensor.Category</span>
+                    <SignalBars Strength="sensor.SignalStrength" />
+                    <span class="row-status @sensor.Status">@sensor.Status</span>
+                </div>
+            }
+        </div>
+    </article>
+</section>
+
+@code {
+    [Parameter] public List<SensorDevice> Sensors { get; set; } = [];
+    [Parameter] public bool ReadOnly { get; set; }
+    [Parameter] public EventCallback RegisterRequested { get; set; }
+    private string SearchText = "";
+    private string CategoryFilter = "all";
+
+    private IEnumerable<SensorDevice> FilteredSensors => Sensors.Where(sensor =>
+        (CategoryFilter == "all" || sensor.Category == CategoryFilter) &&
+        (string.IsNullOrWhiteSpace(SearchText) || $"{sensor.Name} {sensor.MacAddress} {sensor.Location}".Contains(SearchText, StringComparison.OrdinalIgnoreCase)));
+}

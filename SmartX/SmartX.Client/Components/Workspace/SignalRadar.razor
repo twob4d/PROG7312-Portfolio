@@ -1,0 +1,100 @@
+@implements IAsyncDisposable
+
+<article class="panel signal-radar radar-detection-@RadarColour">
+    <div class="panel-heading">
+        <div><span class="panel-kicker">SIGNAL EXPLORER</span><h2>Signal radar</h2></div>
+        <span class="status-chip detection-chip">
+            <i></i>@(RadarColour == "critical" ? "Offline detected" : RadarColour == "warning" ? "Weak signal detected" : "Scanning devices")
+        </span>
+    </div>
+    <div class="signal-explorer">
+        <div class="signal-display">
+            <div class="signal-display-heading"><span>@Sensors.Count devices - Gateway simulation</span><span>8-second sweep</span></div>
+            <div class="signal-scope" role="group" aria-label="Device signal radar. Select a device to inspect its signal.">
+                <svg class="signal-grid" viewBox="0 0 400 400" aria-hidden="true">
+                    <circle cx="200" cy="200" r="180" /><circle cx="200" cy="200" r="130" />
+                    <circle cx="200" cy="200" r="80" /><circle cx="200" cy="200" r="32" />
+                    <path d="M200 20v360M20 200h360M73 73l254 254M73 327 327 73" />
+                </svg>
+                <div class="signal-scan" style="@SweepStyle" aria-hidden="true"></div>
+                <span class="signal-center" title="Gateway"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="4" y="8" width="16" height="12" /><path d="M8 12h8m-8 4h3M12 8V3M8 4l4-2 4 2" /></svg></span>
+                @foreach ((SensorDevice sensor, int index) in Sensors.Select((sensor, index) => (sensor, index)))
+                {
+                    SensorDevice reading = Simulation.Reading(sensor);
+                    <button @key="sensor.Id" type="button"
+                            class="signal-target @SignalState(reading) @(Selected?.Id == sensor.Id ? "selected" : "")"
+                            style="@Position(sensor, index)" aria-label="@($"{sensor.Name}, {reading.SignalStrength}% signal, {SignalState(reading)}")"
+                            aria-pressed="@(Selected?.Id == sensor.Id)" title="@sensor.Name" @onclick="() => SelectedId = sensor.Id">
+                        @if (reading.Status != "offline")
+                        {
+                            <span class="signal-arrival" @key="Snapshot.Latest.Timestamp" aria-hidden="true"></span>
+                        }
+                        <DeviceIcon Device="sensor" />
+                    </button>
+                }
+            </div>
+            <p class="signal-caption">Gateway faults occur roughly every 5–10 sweeps. Offline devices stop sending simulated packets. The beam reveals recorded gateway events.</p>
+            <div class="signal-key"><span><i></i>Healthy</span><span><i class="warning"></i>Weak signal</span><span><i class="critical"></i>Offline</span></div>
+            <div class="sweep-notice-slot" role="status" aria-live="polite" aria-atomic="true">
+                @if (CurrentDetection is RadarDetection detection)
+                {
+                    <div class="sweep-notice @detection.Level">
+                        <div><strong>@detection.DeviceName</strong><span>@detection.Message</span></div>
+                        <button type="button" aria-label="Dismiss radar alert" @onclick="() => CurrentDetection = null">×</button>
+                    </div>
+                }
+                else
+                {
+                    <p class="sweep-waiting">Watching for the next detection…</p>
+                }
+            </div>
+        </div>
+        <div class="signal-inspector">
+            @if (Selected is SensorDevice selected)
+            {
+                <div class="signal-selection">
+                    <DeviceIcon Device="selected" />
+                    <div><span class="panel-kicker">SELECTED DEVICE</span><h3>@selected.Name</h3><p>@selected.Location</p></div>
+                </div>
+                <dl class="signal-details">
+                    <div><dt>Signal strength</dt><dd>@selected.SignalStrength% <SignalBars Strength="selected.SignalStrength" /></dd></div>
+                    <div><dt>Status</dt><dd class="@SignalState(selected)">@selected.Status</dd></div>
+                    <div><dt>Last packet</dt><dd>@selected.LastSeen.ToLocalTime().ToString("HH:mm:ss")</dd></div>
+                    <div><dt>Category</dt><dd>@selected.Category</dd></div>
+                    <div><dt>Device ID</dt><dd class="signal-mac">@selected.MacAddress</dd></div>
+                </dl>
+            }
+            else
+            {
+                <p class="signal-empty">No devices registered yet. Register a device to see it on the radar.</p>
+            }
+            <div class="signal-power @(Snapshot.OverThreshold ? "critical" : "")">
+                <span>Gateway aggregate power</span><strong>@Snapshot.AggregatePower W</strong>
+                <small>@(Snapshot.OverThreshold ? "Above the 700 W gateway limit" : "Within the 700 W gateway limit")</small>
+            </div>
+            <div class="signal-roster" role="group" aria-label="Select a device">
+                @foreach (SensorDevice sensor in Sensors)
+                {
+                    SensorDevice reading = Simulation.Reading(sensor);
+                    <button type="button" class="@(Selected?.Id == sensor.Id ? "selected" : "")" aria-pressed="@(Selected?.Id == sensor.Id)" @onclick="() => SelectedId = sensor.Id">
+                        <DeviceIcon Device="sensor" /><span>@sensor.Name</span><b class="@SignalState(reading)">@(reading.Status == "offline" ? "Offline" : $"{reading.SignalStrength}%")</b>
+                    </button>
+                }
+            </div>
+        </div>
+    </div>
+    <div class="sweep-history">
+        <div class="panel-heading"><h3>Recent detections</h3><span class="mono">SIMULATED DEVICE CONDITIONS</span></div>
+        @if (Simulation.History.Count == 0)
+        {
+            <p class="sweep-history-empty">Detected faults and recoveries will appear here as the sweep passes each device.</p>
+        }
+        @foreach (RadarDetection historyItem in Simulation.History)
+        {
+            <div class="sweep-history-row @historyItem.Level">
+                <time>@historyItem.Timestamp.ToString("HH:mm:ss")</time>
+                <strong>@historyItem.DeviceName</strong><span>@historyItem.Message</span>
+            </div>
+        }
+    </div>
+</article>

@@ -1,0 +1,19 @@
+<section class="view active-view">
+    <div class="page-heading compact">
+        <div>
+            <span class="eyebrow">FACILITY OPERATIONS</span>
+            <h1>Your facility, live.</h1>
+            <p>Follow room conditions and explore power limits using the simulated facility.</p>
+        </div>
+        <span class="live-badge"><i></i> Live facility</span>
+    </div>
+    <div class="workspace-stack">
+        <DigitalTwinPanel Snapshot="Snapshot" Sensors="Sensors" />
+        <ThresholdLab Snapshot="Snapshot" />
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public DashboardSnapshot Snapshot { get; set; } = default!;
+    [Parameter] public List<SensorDevice> Sensors { get; set; } = [];
+}

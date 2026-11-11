@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+	<PropertyGroup>
+		<TargetFramework>net10.0</TargetFramework>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+		<DefaultItemExcludes>
+			$(DefaultItemExcludes);Client\**\*;Shared\**\*;Tests\**\*;artifacts\**\*;App_Data\**\*;.data-protection\**\*
+		</DefaultItemExcludes>
+	</PropertyGroup>
+
+  <ItemGroup>
+<ProjectReference Include="..\SmartX.Client\SmartX.Client.csproj"
+                  ReferenceOutputAssembly="false" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.12" />
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="10.2.3" />
+  </ItemGroup>
+
+</Project>

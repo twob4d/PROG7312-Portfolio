@@ -1,0 +1,94 @@
+<main class="login-view">
+    <section class="login-card" aria-labelledby="login-title">
+        <h1 id="login-title">Sign in to the gateway</h1>
+        <p>Authenticate to reach the Smart-X control plane.</p>
+
+        <div class="auth-tabs" role="tablist" aria-label="Sign-in method">
+            @foreach (AuthenticationMode method in Enum.GetValues<AuthenticationMode>())
+            {
+                <button type="button" role="tab" id="@($"tab-{method}")"
+                        aria-controls="auth-content" aria-selected="@(Mode == method)"
+                        class="@(Mode == method ? "active" : "")" disabled="@Busy"
+                        @onclick="() => SelectMode(method)">
+                    @(method == AuthenticationMode.ApiKey ? "API Key" : method.ToString())
+                </button>
+            }
+        </div>
+
+        <div id="auth-content" role="tabpanel" aria-labelledby="@($"tab-{Mode}")">
+            @if (Mode == AuthenticationMode.Firebase)
+            {
+                @if (Action == AccountAction.SignIn)
+                {
+                    <button class="google-button" type="button" disabled="@Busy" @onclick="SignInWithGoogle">
+                        <i class="google-mark" aria-hidden="true"></i>Continue with Google
+                    </button>
+                    <div class="or-rule"><span>or email + password</span></div>
+                }
+                else
+                {
+                    <h2 class="account-title">@(Action == AccountAction.Reset ? "Reset access" : "Register a new gateway account")</h2>
+                }
+                <form @onsubmit="SubmitFirebase" @onsubmit:preventDefault>
+                    <label for="email">Email</label>
+                    <input id="email" type="email" @bind="Email" autocomplete="username" maxlength="254" disabled="@Busy" required />
+                    @if (Action != AccountAction.Reset)
+                    {
+                        <label for="password">Password</label>
+                        <input id="password" type="password" @bind="Password"
+                               autocomplete="@(Action == AccountAction.Register ? "new-password" : "current-password")"
+                               maxlength="256" minlength="@(Action == AccountAction.Register ? 6 : 1)" disabled="@Busy" required />
+                    }
+                    @if (Action == AccountAction.Register)
+                    {
+                        <label for="confirm-password">Confirm password</label>
+                        <input id="confirm-password" type="password" @bind="ConfirmPassword"
+                               autocomplete="new-password" maxlength="256" disabled="@Busy" required />
+                    }
+                    <button class="primary-button auth-submit" type="submit" disabled="@Busy">@SubmitLabel</button>
+                </form>
+                @if (Action != AccountAction.SignIn)
+                {
+                    <button class="back-to-login" type="button" disabled="@Busy" @onclick="() => SelectAction(AccountAction.SignIn)">Back to sign in</button>
+                }
+            }
+            else if (Mode == AuthenticationMode.ApiKey)
+            {
+                <form @onsubmit="ConnectApi" @onsubmit:preventDefault>
+                    <label for="endpoint">Gateway API endpoint</label>
+                    <input id="endpoint" type="url" @bind="Endpoint" disabled="@Busy" spellcheck="false" required />
+                    <label for="api-key">Bearer API key</label>
+                    <input id="api-key" type="password" @bind="ApiKey" maxlength="512" autocomplete="off" disabled="@Busy" required />
+                    <button class="primary-button auth-submit" type="submit" disabled="@Busy">@(Busy ? "Connecting…" : "Connect to API")</button>
+                </form>
+            }
+            else
+            {
+                <div class="guest-description">Explore the gateway with <strong>seeded mock telemetry</strong>.
+                    No sensor writes are persisted.</div>
+                <button class="ghost-button" type="button" disabled="@(Busy || !Api.Session.GuestEnabled)" @onclick="EnterGuest">
+                    @(Busy ? "Opening demo…" : "Enter as guest →")
+                </button>
+            }
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(Error))
+        {
+            <p class="login-error" role="alert">@Error</p>
+        }
+        @if (!string.IsNullOrWhiteSpace(Message))
+        {
+            <p class="login-message-status" role="status">@Message</p>
+        }
+        @if (Mode == AuthenticationMode.Firebase && !Api.Session.FirebaseEnabled)
+        {
+            <p class="setup-note">Firebase configuration is required to complete sign-in. Guest mode is available now.</p>
+        }
+        <small>@(Mode == AuthenticationMode.Guest ? "Read-only demo session" : "Server-verified access - 30-minute session")</small>
+        <div class="access-links">
+            <button type="button" disabled="@Busy" @onclick="() => SelectAction(AccountAction.Reset)">Reset access</button>
+            <i>-</i>
+            <button type="button" disabled="@Busy" @onclick="() => SelectAction(AccountAction.Register)">Register a new gateway</button>
+        </div>
+    </section>
+</main>

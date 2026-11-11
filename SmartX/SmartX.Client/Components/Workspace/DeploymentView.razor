@@ -1,0 +1,90 @@
+@implements IDisposable
+<section class="view active-view">
+    <div class="page-heading compact">
+        <div>
+            <span class="eyebrow">RECURSIVE VALIDATION</span>
+            <h1>Deployment tree.</h1>
+            <p>Inspect registered devices in their saved locations, from the facility root down to each sensor.</p>
+        </div>
+        <span class="live-badge">
+            <i>
+            </i> C# RECURSIVE CHECK</span>
+    </div>
+    <div class="deployment-layout">
+        <article class="panel tree-panel">
+            <div class="panel-heading">
+                <div>
+                    <span class="panel-kicker">FACILITY STRUCTURE</span>
+                    <h2>Smart-X Campus</h2>
+                </div>
+                <span class="status-chip @(Validation is null ? "muted-chip" : string.Empty)">@(Validation is null ? "Not checked" : Validation.Valid ? "Validated" : "Issues found")</span>
+            </div>
+            <div class="tree-actions">
+                <button class="primary-button" type="button" disabled="@ValidationRunning" @onclick="RunValidation">
+                    <span class="run-icon">@(ValidationRunning ? "■" : "▶")</span> @(Validation is null ? "Run validator" : "Run again")</button>
+                <small>Validates the entire tree recursively.</small>
+            </div>
+            <div class="deployment-tree">
+                <TreeNodeView Node="DisplayedTopology" IsRoot="true" ValidatedPaths="ValidatedNodes" CheckingNode="@CheckingNode" />
+            </div>
+        </article>
+        <aside class="panel validator-console">
+            <div class="panel-heading">
+                <div>
+                    <span class="panel-kicker">VALIDATE NODE()</span>
+                    <h2>Recursive trace</h2>
+                </div>
+                <span class="mono">@(ValidationRunning ? "RUNNING" : Validation?.Valid == true ? "VALID" : "READY")</span>
+            </div>
+            <div class="validation-trace">
+                @if (VisibleTrace.Count == 0)
+                {
+                    <div class="trace-empty">
+                        <span>▷</span>
+                        <p>Run the validator to inspect the recursive parent-chain trace.</p>
+                    </div>
+                }
+                else
+                {
+                    @foreach (DeploymentTraceStep step in VisibleTrace)
+                    {
+                        <div class="trace-step" style="--depth:@step.Depth">
+                            <i>@(step.Valid ? "✓" : "!")</i>
+                            <span>
+                                <strong>Validate(@step.Name)</strong>
+                                <span class="trace-path">@step.Message</span>
+                            </span>
+                            <small>depth @step.Depth</small>
+                        </div>
+                    }
+                }
+            </div>
+            <div class="validator-result">
+                <span class="validation-icon">@(Validation is null ? "?" : Validation.Valid ? "✓" : "!")</span>
+                <div>
+                    <span class="panel-kicker">VALIDATION RESULT</span>
+                    <h2>@(Validation is null ? "Awaiting validation" : Validation.Valid ? "Topology safe" : "Review required")</h2>
+                    <p>@(Validation?.Message ?? "No deployment validation has been run in this session.")</p>
+                </div>
+            </div>
+            <dl class="validator-metrics">
+                <div>
+                    <dt>Nodes checked</dt>
+                    <dd>@(Validation?.NodesChecked.ToString() ?? "-")</dd>
+                </div>
+                <div>
+                    <dt>Maximum depth</dt>
+                    <dd>@(Validation is null ? "-" : $"{Validation.MaxDepth + 1} levels")</dd>
+                </div>
+                <div>
+                    <dt>Unsafe routes</dt>
+                    <dd>@(Validation?.UnsafeRoutes.ToString() ?? "-")</dd>
+                </div>
+            </dl>
+        </aside>
+    </div>
+</section>
+@if (!string.IsNullOrWhiteSpace(Error))
+{
+    <p role="alert">@Error</p>
+}

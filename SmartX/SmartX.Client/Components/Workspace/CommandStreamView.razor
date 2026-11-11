@@ -1,0 +1,376 @@
+@implements IAsyncDisposable
+@inject GatewayApi Api
+
+<section class="view active-view command-view">
+    <div class="page-heading compact">
+        <div>
+            <span class="eyebrow">PART 2 - REAL-TIME OPERATIONS</span>
+            <h1>Command stream &amp; history.</h1>
+            <p>Live sensor readings, manual overrides, and evidence-based insights.</p>
+        </div>
+        <span class="live-badge"><i></i> LIVE FEED</span>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(Error))
+    {
+        <p class="command-error" role="alert">@Error <button type="button" @onclick="LoadAsync">Retry</button></p>
+    }
+    @if (Data is null)
+    {
+        <p role="status">Loading command stream…</p>
+    }
+    else
+    {
+        <div class="command-stats">
+            <div><span>VISIBLE DEVICES</span><strong>@Data.Devices.Length</strong></div>
+            <div><span>ACTIVE ALERTS</span><strong>@Data.Alerts.Length</strong></div>
+            <div><span>RECENT READINGS</span><strong>@Data.Readings.Length</strong></div>
+            <div><span>RECORDED SEARCHES</span><strong>@Data.RecordedSearches</strong></div>
+            <div><span>RESOLVED INCIDENTS</span><strong>@Data.ResolvedIncidents</strong></div>
+        </div>
+        <div class="command-toolbar panel">
+            <label>Find device<input placeholder="Name, MAC or location" @bind="Query" @bind:event="oninput" /></label>
+            <label>Category<select @bind="Category"><option value="">All categories</option><option>Environment</option><option>Power</option><option>Actuator</option><option>Security</option></select></label>
+            <label>Alert state<select @bind="AlertFilter"><option value="all">All states</option><option value="active">Active alert</option><option value="none">No active alert</option></select></label>
+            <button class="primary-button" type="button" @onclick="SearchAsync">Search</button>
+            <button class="secondary-button" type="button" @onclick="ClearAsync">Clear</button>
+        </div>
+        SuggestedAction? topInsight = Data.Suggestions.FirstOrDefault(s => s.Command is not null) ?? Data.Suggestions.FirstOrDefault();
+        @if (topInsight is not null)
+        {
+            <article class="panel command-spotlight command-spotlight--@topInsight.Kind">
+                <div><span class="panel-kicker">PREDICTIVE ENGINE - @(topInsight.Command is not null ? "LEARNED RESPONSE" : topInsight.Urgency == 2 ? "CRITICAL SIGNAL" : "EARLY SIGNAL")</span><h2>@topInsight.Title</h2><p>@topInsight.Reason</p></div>
+                <a href="#suggested-actions">View all insights →</a>
+            </article>
+        }
+        <article class="panel command-search-panel">
+            <div class="panel-heading">
+                <div><span class="panel-kicker">SEARCH INTELLIGENCE</span><h2>What this search tells us</h2></div>
+                <span class="mono">@Data.RecordedSearches RECORDED</span>
+            </div>
+            <div class="command-search-layout">
+                <div class="command-search-results">
+                    @if (ReadOnly) { <p class="command-empty">Sign in as an operator to record searches and build response patterns.</p> }
+                    else if (Data.SearchInsights.Length == 0) { <p class="command-empty">Search for a device or location above to connect it to live faults and early warnings.</p> }
+                    @foreach (var insight in Data.SearchInsights)
+                    {
+                        <div class="command-search-insight command-search-insight--@insight.Kind">
+                            <div class="command-search-insight-heading"><strong>@insight.DeviceName</strong><span>@insight.Kind.ToUpperInvariant()</span></div>
+                            <p>@insight.Message</p>
+                            <div class="command-search-insight-footer">
+                                <small>“@insight.Query” - @insight.PriorSearches earlier matching searches</small>
+                                @if (insight.DeviceId != Guid.Empty && Data.CommandTargets.Any(d => d.Id == insight.DeviceId))
+                                { <a href="#manual-override" @onclick="() => SelectTarget(insight.DeviceId)">Review device control →</a> }
+                            </div>
+                        </div>
+                    }
+                </div>
+                <div class="command-search-history">
+                    <strong>Recent searches</strong>
+                    @if (Data.RecentSearches.Length == 0) { <p>No searches recorded yet.</p> }
+                    @foreach (var search in Data.RecentSearches)
+                    {
+                        <div class="command-search-history-row">
+                            <span>“@(search.IsFilterOnly ? "Filtered devices" : search.Query)”</span>
+                            <small>@SearchSummary(search)</small>
+                        </div>
+                    }
+                </div>
+            </div>
+        </article>
+
+        <div class="command-grid">
+            <div class="command-main">
+                <article class="panel">
+                    <div class="panel-heading"><div><span class="panel-kicker">DEVICE REGISTRY</span><h2>Operational devices</h2></div><span class="mono">@Data.Devices.Length MATCHES</span></div>
+                    <div class="command-device-list">
+                        @if (Data.Devices.Length == 0) { <p class="command-empty">No devices match these filters.</p> }
+                        @foreach (var device in Data.Devices)
+                        {
+                            <div class="command-device">
+                                <span class="command-status @device.Status" aria-label="@device.Status"></span>
+                                <div><strong>@device.Name</strong><small>@device.Category - @device.Location</small></div>
+                                <span class="command-device-state">@device.Status@if (device.Category == "Actuator" && Data.ControlStates.TryGetValue(device.Id, out bool enabled)) { <small>- @(enabled ? "active" : "inactive")</small> }</span>
+                            </div>
+                        }
+                    </div>
+                </article>
+                <article class="panel">
+                    <div class="panel-heading"><div><span class="panel-kicker">SORTED TELEMETRY TIMELINE</span><h2>Incoming readings</h2></div><span class="mono">LATEST FIRST</span></div>
+                    <div class="command-scroll" aria-live="polite">
+                        @if (Data.Readings.Length == 0) { <p class="command-empty">Waiting for matching telemetry.</p> }
+                        @foreach (var item in Data.Readings.Take(35))
+                        {
+                            <div class="command-log-row"><time>@item.Reading.Timestamp.ToLocalTime().ToString("HH:mm:ss")</time><span>@item.DeviceName<small>@item.Reading.Metric</small></span><strong>@item.Reading.DisplayValue</strong></div>
+                        }
+                    </div>
+                </article>
+                <article class="panel">
+                    <div class="panel-heading"><div><span class="panel-kicker">MANUAL OVERRIDE HISTORY</span><h2>Command ledger</h2></div><span class="mono">@Data.Commands.Length RECENT</span></div>
+                    <div class="command-scroll">
+                        @if (Data.Commands.Length == 0) { <p class="command-empty">No manual commands have been issued.</p> }
+                        @foreach (var command in Data.Commands)
+                        {
+                            <div class="command-log-row"><time>@command.Timestamp.ToLocalTime().ToString("HH:mm:ss")</time><span>@command.DeviceName<small>@(command.IsAutomatic ? "Automatic return" : command.IsUndo ? "Reverted" : command.ExpiresAt.HasValue ? "Timed override" : "Manual override")@if (!string.IsNullOrWhiteSpace(command.Reason)) { <span> - @command.Reason</span> }</small></span><strong>@command.Action</strong></div>
+                        }
+                    </div>
+                </article>
+            </div>
+            <aside class="command-side">
+                <article id="manual-override" class="panel command-action-panel">
+                    <div class="panel-heading"><div><span class="panel-kicker">SIMULATED DEVICE CONTROL</span><h2>Manual override</h2></div></div>
+                    <div class="command-panel-body">
+                        <div class="command-help"><strong>What this does</strong><p>Changes the selected device’s simulated on/off state in this gateway. Future actuator readings follow that state, and the command is saved in the history. A timer can return it to its previous state.</p><small>No physical hardware is controlled.</small></div>
+                        <label>Actuator<select @bind="SelectedDevice"><option value="@Guid.Empty">Choose actuator</option>@foreach (var device in Data.CommandTargets) { <option value="@device.Id" disabled="@(device.Status == "offline")">@device.Name @(device.Status == "offline" ? "(offline)" : "")</option> }</select></label>
+                        @if (SelectedDevice != Guid.Empty)
+                        {
+                            <div class="command-state-card"><strong>@Data.CommandTargets.FirstOrDefault(d => d.Id == SelectedDevice)?.Name</strong><span>Current state: @(Data.ControlStates.GetValueOrDefault(SelectedDevice) ? "ACTIVE" : "INACTIVE")</span>
+                            @if (Data.ActiveOverrides.FirstOrDefault(o => o.DeviceId == SelectedDevice) is TimedOverride timed)
+                            { <span>Returns to @(timed.PreviousState ? "active" : "inactive") at @timed.ExpiresAt.ToLocalTime().ToString("HH:mm:ss")</span><button type="button" disabled="@(ReadOnly || Busy)" @onclick="() => RevertOverrideAsync(SelectedDevice)">End timed override now</button> }
+                            </div>
+                        }
+                        <label>Action<select @bind="SelectedAction"><option value="activate">Activate</option><option value="deactivate">Deactivate</option></select></label>
+                        <label>Return to previous state<select @bind="DurationSeconds"><option value="0">Until manually reverted</option><option value="30">After 30 seconds</option><option value="120">After 2 minutes</option><option value="300">After 5 minutes</option></select></label>
+                        <label>Reason (optional)<input maxlength="140" placeholder="Why is this needed?" @bind="CommandReason" /></label>
+                        <div class="command-buttons"><button class="primary-button" type="button" disabled="@(ReadOnly || Busy || SelectedDevice == Guid.Empty || Data.ActiveOverrides.Any(o => o.DeviceId == SelectedDevice) || Data.ControlStates.GetValueOrDefault(SelectedDevice) == (SelectedAction == "activate"))" @onclick="IssueAsync">Issue @SelectedAction</button><button class="secondary-button" type="button" disabled="@(ReadOnly || Busy || !Data.CanUndo)" @onclick="UndoAsync">Undo last</button></div>
+                        @if (SelectedDevice != Guid.Empty && Data.ControlStates.GetValueOrDefault(SelectedDevice) == (SelectedAction == "activate")) { <small>That device is already @(SelectedAction == "activate" ? "active" : "inactive"). Choose the other action.</small> }
+                        @if (!string.IsNullOrWhiteSpace(ActionStatus)) { <p class="command-success" role="status">@ActionStatus</p> }
+                        @if (ReadOnly) { <small>Guest mode is read-only.</small> }
+                    </div>
+                </article>
+                <article class="panel command-action-panel">
+                    <div class="panel-heading"><div><span class="panel-kicker">TRY THE PREDICTION FLOW</span><h2>Simulate a sensor reading</h2></div></div>
+                    <div class="command-panel-body">
+                        <p>Send a value through the same API as a device. The reading updates live risk signals and can open or resolve a fault incident.</p>
+                        <label>Sensor<select value="@ScenarioSensor" @onchange="OnScenarioSensorChanged"><option value="@Guid.Empty">Choose sensor</option>@foreach (var source in Data.TelemetrySources) { <option value="@source.Id">@source.Name - @source.Category</option> }</select></label>
+                        <label>Reading<select @bind="ScenarioPreset">
+                            @if (ScenarioDevice?.Category == "Power")
+                            { <option value="power:350">350 W - normal</option><option value="power:660">660 W - early warning</option><option value="power:760">760 W - critical</option> }
+                            else if (ScenarioDevice?.Location.Contains("Storage", StringComparison.OrdinalIgnoreCase) == true)
+                            { <option value="temperature:6">6 °C - normal</option><option value="temperature:38">38 °C - early warning</option><option value="temperature:45">45 °C - critical</option> }
+                            else
+                            { <option value="moisture:65">65% - normal</option><option value="moisture:24">24% - early warning</option><option value="moisture:12">12% - critical</option> }
+                        </select></label>
+                        <button class="secondary-button" type="button" disabled="@(ReadOnly || Busy || ScenarioSensor == Guid.Empty)" @onclick="SendScenarioAsync">Send reading</button>
+                        <small>For a learned action: send a critical value, search a related actuator, issue a state-changing override, then send a normal value. Repeat in a separate incident. The engine never issues a command itself.</small>
+                    </div>
+                </article>
+                <article class="panel">
+                    <div class="panel-heading"><div><span class="panel-kicker">ACTIVE ERROR STATES</span><h2>Priority alerts</h2></div></div>
+                    @if (Data.Alerts.Length == 0) { <p class="command-empty">No critical readings or disconnected nodes.</p> }
+                    @foreach (var alert in Data.Alerts)
+                    {
+                        <div class="command-alert"><strong>@alert.DeviceName</strong><span>@alert.Message</span><small>@alert.Timestamp.ToLocalTime().ToString("HH:mm:ss")</small></div>
+                    }
+                </article>
+                <article class="panel">
+                    <div class="panel-heading"><div><span class="panel-kicker">RECORDED OPERATOR BEHAVIOUR</span><h2>Learned response patterns</h2></div><span class="mono">30-DAY HISTORY</span></div>
+                    @if (Data.LearnedPatterns.Length == 0) { <p class="command-empty">No response pattern yet. Resolve a fault after searching or issuing a command to start building evidence.</p> }
+                    @foreach (var pattern in Data.LearnedPatterns.Take(5))
+                    {
+                        <div class="command-pattern">
+                            <div class="command-pattern-head"><strong>@pattern.SourceName → @pattern.TargetName</strong><span class="command-pattern-status command-pattern-status--@pattern.Status">@pattern.Status.ToUpperInvariant()</span></div>
+                            <p>@pattern.Metric - @(pattern.Action is null ? "device lookup" : $"observed {pattern.Action} response")</p>
+                            <div class="command-pattern-bar" role="img" aria-label="@pattern.CommandEpisodes command responses in @pattern.HistoricalIncidents incidents"><i style="width:@(Math.Round(100d * (pattern.CommandEpisodes > 0 ? pattern.CommandEpisodes : pattern.SearchEpisodes) / pattern.HistoricalIncidents))%"></i></div>
+                            <small>@pattern.CommandEpisodes / @pattern.HistoricalIncidents command incidents - @pattern.SearchEpisodes search incidents - @pattern.PatternConfidencePercent% pattern score</small>
+                        </div>
+                    }
+                </article>
+                <article id="suggested-actions" class="panel">
+                    <div class="panel-heading"><div><span class="panel-kicker">AUTOMATED INSIGHTS</span><h2>Suggested actions</h2></div></div>
+                    @if (Data.Suggestions.Length == 0) { <p class="command-empty">Insights appear when live readings or device states need attention.</p> }
+                    @foreach (var insight in Data.Suggestions)
+                    {
+                        <div class="command-insight command-insight--@insight.Kind">
+                            <span class="panel-kicker">@(insight.Kind == "learned" ? "LEARNED PATTERN" : insight.Kind == "proactive" ? "EARLY WARNING" : insight.Kind == "search-pattern" ? "SEARCH PATTERN" : "LIVE FAULT")</span>
+                            <strong>@insight.Title</strong>
+                            <p>@insight.Reason</p>
+                            @if (insight.HistoricalIncidents > 0) { <small class="command-insight-evidence">@InsightEvidence(insight)</small> }
+                            @if (insight.Command is not null) { <a href="#manual-override" @onclick="() => PrepareSuggestion(insight)">Review @insight.Command override →</a> }
+                        </div>
+                    }
+                </article>
+            </aside>
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter] public bool Active { get; set; }
+    [Parameter] public bool ReadOnly { get; set; }
+    private readonly CancellationTokenSource Cancellation = new();
+    private Task? RefreshLoop;
+    private bool WasActive;
+    private bool Busy;
+    private string Error = "";
+    private string Query = "";
+    private string Category = "";
+    private string AlertFilter = "all";
+    private Guid SelectedDevice;
+    private string SelectedAction = "activate";
+    private string CommandReason = "";
+    private int DurationSeconds;
+    private string ActionStatus = "";
+    private Guid ScenarioSensor;
+    private string ScenarioPreset = "moisture:65";
+    private CommandStreamSnapshot? Data;
+    private SensorDevice? ScenarioDevice => Data?.TelemetrySources.FirstOrDefault(d => d.Id == ScenarioSensor);
+
+    private static string SearchSummary(RecordedSearch search)
+    {
+        var parts = new List<string> { $"{search.MatchedDeviceIds?.Length ?? 0} matches" };
+        if (!string.IsNullOrWhiteSpace(search.Category)) parts.Add(search.Category);
+        if (search.Alert is "active" or "none") parts.Add($"{search.Alert} alerts");
+        parts.Add(search.Time.ToLocalTime().ToString("HH:mm:ss"));
+        return string.Join(" - ", parts);
+    }
+
+    private static string InsightEvidence(SuggestedAction insight)
+    {
+        string summary = $"{insight.EvidenceCount} / {insight.HistoricalIncidents} response incidents - {insight.SearchEpisodes} search incidents";
+        return insight.PatternConfidencePercent.HasValue
+            ? $"{summary} - {insight.PatternConfidencePercent}% pattern score"
+            : summary;
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Active && !WasActive) await LoadAsync();
+        WasActive = Active;
+        RefreshLoop ??= RefreshPeriodicallyAsync();
+    }
+
+    private string Path => $"api/command-stream?query={Uri.EscapeDataString(Query)}&category={Uri.EscapeDataString(Category)}&alert={Uri.EscapeDataString(AlertFilter)}";
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            Data = await Api.GetAsync<CommandStreamSnapshot>(Path);
+            if (ScenarioSensor == Guid.Empty)
+            {
+                ScenarioSensor = Data.TelemetrySources.FirstOrDefault()?.Id ?? Guid.Empty;
+                ResetScenarioPreset();
+            }
+            Error = "";
+        }
+        catch (GatewayApiException ex) { Error = ex.Message; }
+    }
+
+    private async Task SearchAsync()
+    {
+        try
+        {
+            Data = ReadOnly ? await Api.GetAsync<CommandStreamSnapshot>(Path)
+                : await Api.PostAsync<CommandStreamSnapshot, StreamSearchRequest>("api/command-stream/search", new(Query, Category, AlertFilter));
+            Error = "";
+        }
+        catch (GatewayApiException ex) { Error = ex.Message; }
+    }
+
+    private async Task ClearAsync() { Query = ""; Category = ""; AlertFilter = "all"; await LoadAsync(); }
+
+    private async Task IssueAsync()
+    {
+        if (Busy || ReadOnly) return;
+        Busy = true;
+        try
+        {
+            DeviceCommand result = await Api.PostAsync<DeviceCommand, DeviceCommandRequest>("api/command-stream/commands",
+                new(SelectedDevice, SelectedAction, CommandReason, DurationSeconds == 0 ? null : DurationSeconds));
+            ActionStatus = $"{result.DeviceName} {(result.CurrentState ? "activated" : "deactivated")}" +
+                (result.ExpiresAt.HasValue ? $" until {result.ExpiresAt.Value.ToLocalTime():HH:mm:ss}." : ".");
+            CommandReason = "";
+            await LoadAsync();
+        }
+        catch (GatewayApiException ex) { Error = ex.Message; }
+        finally { Busy = false; }
+    }
+
+    private async Task UndoAsync()
+    {
+        if (Busy || ReadOnly) return;
+        Busy = true;
+        try
+        {
+            DeviceCommand result = await Api.PostAsync<DeviceCommand, object>("api/command-stream/undo", new { });
+            ActionStatus = $"Reverted {result.DeviceName} to {(result.CurrentState ? "active" : "inactive")}.";
+            await LoadAsync();
+        }
+        catch (GatewayApiException ex) { Error = ex.Message; }
+        finally { Busy = false; }
+    }
+
+    private async Task RevertOverrideAsync(Guid deviceId)
+    {
+        if (Busy || ReadOnly) return;
+        Busy = true;
+        try
+        {
+            DeviceCommand result = await Api.PostAsync<DeviceCommand, object>($"api/command-stream/overrides/{deviceId}/revert", new { });
+            ActionStatus = $"Ended timed override for {result.DeviceName}.";
+            await LoadAsync();
+        }
+        catch (GatewayApiException ex) { Error = ex.Message; }
+        finally { Busy = false; }
+    }
+
+    private async Task SendScenarioAsync()
+    {
+        if (Busy || ReadOnly || ScenarioSensor == Guid.Empty) return;
+        Busy = true;
+        try
+        {
+            string[] parts = ScenarioPreset.Split(':', 2);
+            if (parts.Length != 2 || !int.TryParse(parts[1], out int value)) return;
+            TelemetryReadingRequest reading = parts[0] == "power"
+                ? new(ScenarioSensor, "power", IntValue: value)
+                : new(ScenarioSensor, parts[0], FloatValue: value);
+            await Api.PostAsync("api/telemetry", reading);
+            ActionStatus = $"Recorded {value} {parts[0]}. Review the insights above or search a related actuator.";
+            await LoadAsync();
+        }
+        catch (GatewayApiException ex) { Error = ex.Message; }
+        finally { Busy = false; }
+    }
+
+    private void OnScenarioSensorChanged(ChangeEventArgs args)
+    {
+        ScenarioSensor = Guid.TryParse(args.Value?.ToString(), out Guid selected) ? selected : Guid.Empty;
+        ResetScenarioPreset();
+    }
+
+    private void ResetScenarioPreset() => ScenarioPreset = ScenarioDevice?.Category == "Power"
+        ? "power:350" : ScenarioDevice?.Location.Contains("Storage", StringComparison.OrdinalIgnoreCase) == true
+            ? "temperature:6" : "moisture:65";
+
+    private void SelectTarget(Guid id)
+    {
+        SelectedDevice = id;
+        SelectedAction = Data?.ControlStates.GetValueOrDefault(id) == true ? "deactivate" : "activate";
+    }
+
+    private void PrepareSuggestion(SuggestedAction insight)
+    {
+        SelectTarget(insight.DeviceId);
+        SelectedAction = insight.Command ?? SelectedAction;
+    }
+
+    private async Task RefreshPeriodicallyAsync()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(3));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(Cancellation.Token))
+                if (Active && !Busy) await InvokeAsync(LoadAsync);
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Cancellation.Cancel();
+        if (RefreshLoop is not null) await RefreshLoop;
+        Cancellation.Dispose();
+    }
+}

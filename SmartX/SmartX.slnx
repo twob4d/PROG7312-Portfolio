@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="SmartX.Client/SmartX.Client.csproj" Id="ee12f050-0e57-443a-9de6-33573bcf8a1b" />
+  <Project Path="SmartX/SmartX.csproj" />
+  <Project Path="SmartX.Tests/SmartX.Tests.csproj" />
+</Solution>

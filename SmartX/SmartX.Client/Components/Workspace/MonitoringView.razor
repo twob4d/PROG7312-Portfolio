@@ -1,0 +1,24 @@
+<section class="view active-view">
+    <div class="page-heading compact">
+        <div>
+            <span class="eyebrow">LIVE NETWORK MONITORING</span>
+            <h1>Every signal in view.</h1>
+            <p>Select a device on the radar to inspect its signal, then follow packets through the mesh below.</p>
+        </div>
+        <span class="live-badge"><i></i> Updated @LastSync.ToString("HH:mm:ss")</span>
+    </div>
+    <div class="workspace-stack">
+        <SignalRadar Snapshot="Snapshot" Sensors="Sensors" LastSync="LastSync" Active="Active"
+                     Simulation="Simulation" DetectionsChanged="DetectionsChanged" />
+        <LiveMeshView Snapshot="Snapshot" Sensors="Sensors.Select(Simulation.Reading).ToList()" LastSync="LastSync" />
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public DashboardSnapshot Snapshot { get; set; } = default!;
+    [Parameter] public List<SensorDevice> Sensors { get; set; } = [];
+    [Parameter] public DateTime LastSync { get; set; }
+    [Parameter] public bool Active { get; set; }
+    [Parameter, EditorRequired] public RadarSimulation Simulation { get; set; } = default!;
+    [Parameter] public EventCallback DetectionsChanged { get; set; }
+}

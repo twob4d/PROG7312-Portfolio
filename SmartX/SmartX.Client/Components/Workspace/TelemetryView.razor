@@ -1,0 +1,118 @@
+<section class="view active-view">
+    <div class="page-heading compact">
+        <div>
+            <span class="eyebrow">TYPED DATA PIPELINE</span>
+            <h1>Telemetry stream.</h1>
+            <p>Float, integer and boolean packets.</p>
+        </div>
+        <span class="live-badge">
+            <i>
+            </i> LIVE FEED</span>
+    </div>
+    <TelemetrySubmitPanel Sensors="Sensors" ReadOnly="ReadOnly" Submitted="RefreshRequested" />
+    <div class="telemetry-layout">
+        <article class="panel telemetry-full">
+            <div class="panel-heading">
+                <div>
+                    <span class="panel-kicker">PACKET THROUGHPUT</span>
+                    <h2>Incoming signal volume</h2>
+                </div>
+                <span class="mono">@Snapshot.Stats.PacketsPerMinute PKT PER MIN</span>
+            </div>
+            <div class="stream-bars">
+                @foreach (TelemetryPoint point in Snapshot.History)
+                {
+                    <i class="stream-bar" title="@($"{point.PacketsPerMinute} packets per minute")" style="height:@(Math.Max(8, point.PacketsPerMinute * 100d / Math.Max(1, Snapshot.History.Max(p => p.PacketsPerMinute))).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%">
+                    </i>
+                }
+            </div>
+        </article>
+        <aside class="packet-feed panel">
+            <div class="panel-heading">
+                <div>
+                    <span class="panel-kicker">LATEST</span>
+                    <h2>Typed packets</h2>
+                </div>
+            </div>
+            @foreach (TypedPacketDisplay packet in Snapshot.TypedPackets)
+            {
+                <article class="packet-item">
+                    <header>
+                        <code>TelemetryPacket&lt;@packet.GenericType&gt;</code>
+                        <time>@packet.Timestamp.ToLocalTime().ToString("HH:mm:ss")</time>
+                    </header>
+                    <strong>@packet.DisplayValue</strong>
+                    <span class="panel-kicker">@packet.Metric</span>
+                </article>
+            }
+        </aside>
+    </div>
+    <article class="panel jagged-panel">
+        <div class="panel-heading">
+            <div>
+                <span class="panel-kicker">ARRAYS + COLLECTIONS</span>
+                <h2>Jagged telemetry batches</h2>
+            </div>
+            <div class="conversion-label">
+                <code>float[][]</code>
+                <span>→</span>
+                <code>List&lt;TelemetryPacket&lt;float&gt;&gt;</code>
+            </div>
+        </div>
+        <div class="jagged-body">
+            <div>
+                <p class="data-description">24 seeded hourly batches contain over 12,000 readings. The first eight values of each batch are previewed below; the full typed collection is available from the batches API. Live ingestion uses a fixed 16,384-packet ring buffer.</p>
+                <div class="batch-rows">
+                    @for (int batchIndex = 0; batchIndex < Snapshot.JaggedBatches.BatchCount; batchIndex++)
+                    {
+                        int currentBatch = batchIndex;
+                        IReadOnlyList<float> values = GetBatchValues(currentBatch);
+                        <div class="batch-row">
+                            <span class="batch-name">batch[@currentBatch]</span>
+                            <div class="batch-cells">
+                                @foreach (float value in values)
+                                {
+                                    <span class="batch-cell">@value.ToString("0.0")</span>
+                                }
+                            </div>
+                            <span class="batch-size">@Snapshot.JaggedBatches.BatchSizes[currentBatch] values</span>
+                        </div>
+                    }
+                </div>
+            </div>
+            <aside class="batch-summary">
+                <span class="panel-kicker">LATEST PROCESSING RUN</span>
+                <strong>@Snapshot.JaggedBatches.RawValueCount.ToString("N0")</strong>
+                <small>typed packets produced</small>
+                <dl>
+                    <div>
+                        <dt>Raw batches</dt>
+                        <dd>@Snapshot.JaggedBatches.BatchCount</dd>
+                    </div>
+                    <div>
+                        <dt>Shape</dt>
+                        <dd>[@string.Join(", ", Snapshot.JaggedBatches.BatchSizes)]</dd>
+                    </div>
+                    <div>
+                        <dt>Boxing</dt>
+                        <dd>Zero</dd>
+                    </div>
+                </dl>
+            </aside>
+        </div>
+    </article>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public DashboardSnapshot Snapshot { get; set; } = default!;
+    [Parameter] public List<SensorDevice> Sensors { get; set; } = [];
+    [Parameter] public bool ReadOnly { get; set; }
+    [Parameter] public EventCallback RefreshRequested { get; set; }
+
+    private IReadOnlyList<float> GetBatchValues(int batchIndex)
+    {
+        int offset = Snapshot.JaggedBatches.BatchSizes.Take(batchIndex).Sum(size => Snapshot.JaggedBatches.IsPreview ? Math.Min(size, 8) : size);
+        int length = Snapshot.JaggedBatches.BatchSizes[batchIndex];
+        return Snapshot.JaggedBatches.Packets.Skip(offset).Take(Math.Min(length, 8)).Select(packet => packet.Value).ToList();
+    }
+}

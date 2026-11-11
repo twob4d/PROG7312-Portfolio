@@ -1,0 +1,64 @@
+<header class="app-header @(MobileMenuOpen ? "nav-open" : string.Empty)">
+    <div class="app-header-main">
+        <div class="brand-lockup brand-lockup--light top-brand">
+            <span class="brand-mark" aria-hidden="true">
+                <i>
+                </i>
+                <i>
+                </i>
+                <i>
+                </i>
+                <i>
+                </i>
+            </span>
+            <span>SMART–X</span>
+        </div>
+        <button class="menu-button" type="button" aria-label="Toggle navigation" @onclick="() => MobileMenuOpen = !MobileMenuOpen">☰</button>
+        <nav class="main-nav" aria-label="Main navigation">
+            <button class="@NavigationClass(WorkspaceView.Overview)" type="button" @onclick="() => ShowView(WorkspaceView.Overview)">Overview</button>
+            <button class="@NavigationClass(WorkspaceView.Monitoring)" type="button" @onclick="() => ShowView(WorkspaceView.Monitoring)">Monitoring</button>
+            <button class="@NavigationClass(WorkspaceView.Facility)" type="button" @onclick="() => ShowView(WorkspaceView.Facility)">Facility</button>
+            <button class="@NavigationClass(WorkspaceView.Sensors)" type="button" @onclick="() => ShowView(WorkspaceView.Sensors)">Sensors</button>
+            <button class="@NavigationClass(WorkspaceView.Telemetry)" type="button" @onclick="() => ShowView(WorkspaceView.Telemetry)">Telemetry</button>
+            <button class="@NavigationClass(WorkspaceView.CommandStream)" type="button" @onclick="() => ShowView(WorkspaceView.CommandStream)">Command stream</button>
+            <button class="@NavigationClass(WorkspaceView.Deployment)" type="button" @onclick="() => ShowView(WorkspaceView.Deployment)">Deployment</button>
+            <button class="@NavigationClass(WorkspaceView.Files)" type="button" @onclick="() => ShowView(WorkspaceView.Files)">Files</button>
+        </nav>
+        <div class="topbar-actions">
+            <div class="gateway-state">
+                <span class="pulse">
+                </span>
+                <div>Gateway live<small>Last sync - @LastSync.ToString("HH:mm:ss")</small>
+                </div>
+            </div>
+            <button class="icon-button" type="button" aria-label="Notifications">◌<span class="notification-dot">
+                </span>
+            </button>
+            <div class="top-user">
+                <span class="avatar">@UserInitials</span>
+                <span>@User.DisplayName<small>@(User.IsGuest ? "Read-only guest" : "Gateway operator")</small>
+                </span>
+            </div>
+            <button class="header-action" type="button" title="Change architectural pillar" @onclick="ChangePillar">Change pillar</button>
+            <button class="header-action" type="button" aria-label="Sign out" @onclick="SignedOut">↗</button>
+        </div>
+    </div>
+</header>
+
+@code {
+    [Parameter, EditorRequired] public GatewayUser User { get; set; } = default!;
+    [Parameter] public WorkspaceView CurrentView { get; set; }
+    [Parameter] public DateTime LastSync { get; set; }
+    [Parameter] public EventCallback<WorkspaceView> ViewChanged { get; set; }
+    [Parameter] public EventCallback ChangePillar { get; set; }
+    [Parameter] public EventCallback SignedOut { get; set; }
+    private bool MobileMenuOpen;
+    private string UserInitials => User.IsGuest ? "G" : User.DisplayName[..1].ToUpperInvariant();
+    private string NavigationClass(WorkspaceView view) => $"nav-item {(CurrentView == view ? "active" : "")}";
+
+    private async Task ShowView(WorkspaceView view)
+    {
+        MobileMenuOpen = false;
+        await ViewChanged.InvokeAsync(view);
+    }
+}

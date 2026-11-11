@@ -1,0 +1,83 @@
+<article class="panel topology-panel mesh-complex-panel">
+    <div class="panel-heading">
+        <div><span class="panel-kicker">LIVE PACKET TOPOLOGY</span><h2>Mesh route activity</h2></div>
+        <div class="mesh-live-state"><span class="pulse"></span><strong>@Snapshot.Stats.PacketsPerMinute packets per minute</strong><small>Recorded packet timestamps</small></div>
+    </div>
+    <div class="mesh-map mesh-map--complex mesh-map--readable" tabindex="0" role="region" aria-label="Facility mesh diagram. Scroll horizontally on smaller screens.">
+        <svg viewBox="@($"0 0 1200 {Height}")" style="@($"aspect-ratio:1200 / {Height}")" role="img"
+             aria-label="Registered sensors connected to location hubs and the gateway">
+            <g class="mesh-lines">
+                @foreach (var group in Groups)
+                {
+                    <path class="primary-route" d="@HubRoute(group)" />
+                    @for (int index = 0; index < Math.Min(3, group.Devices.Length); index++)
+                    {
+                        <path class="secondary-route" d="@DeviceRoute(group, index)" />
+                    }
+                }
+            </g>
+            <g class="packet-layer" aria-hidden="true">
+                @foreach (var group in Groups)
+                {
+                    @for (int index = 0; index < Math.Min(3, group.Devices.Length); index++)
+                    {
+                        var sensor = group.Devices[index];
+                        var reading = Snapshot.DeviceReadings.FirstOrDefault(r => r.SensorId == sensor.Id);
+                        if (reading is not null && sensor.Status != "offline")
+                        {
+                            <g @key="(sensor.Id, reading.Timestamp)">
+                                <circle class="mesh-packet @(sensor.Status == "warning" ? "warning-packet" : "mint-packet")" r="4" opacity="0">
+                                    <animate attributeName="opacity" values="1;1;0" keyTimes="0;0.9;1" dur=".9s" />
+                                    <animateMotion dur=".9s" path="@DeviceRoute(group, index)" />
+                                </circle>
+                                <circle class="mesh-packet @(sensor.Status == "warning" ? "warning-packet" : "mint-packet")" r="4" opacity="0">
+                                    <animate attributeName="opacity" values="1;1;0" keyTimes="0;0.9;1" begin=".9s" dur=".9s" />
+                                    <animateMotion begin=".9s" dur=".9s" path="@HubRoute(group)" />
+                                </circle>
+                            </g>
+                        }
+                    }
+                }
+            </g>
+            <g class="mesh-box-layer">
+                <g class="mesh-node gateway" transform="@($"translate(600 {GatewayY})")">
+                    <rect x="-80" y="-44" width="160" height="88" />
+                    <text y="-4">GATEWAY</text><text class="node-sub" y="19">SXM CORE</text>
+                </g>
+                @foreach (var group in Groups)
+                {
+                    <g class="mesh-node mesh-hub" transform="@($"translate({group.HubX} {group.Y})")">
+                        <title>@group.Name</title>
+                        <rect x="-80" y="-38" width="160" height="76" />
+                        <text y="-5">@(group.Name.Length > 19 ? group.Name[..18] + "…" : group.Name)</text>
+                        <text class="node-sub" y="18">LOCATION HUB</text>
+                    </g>
+                    @for (int index = 0; index < Math.Min(3, group.Devices.Length); index++)
+                    {
+                        var sensor = group.Devices[index];
+                        var reading = Snapshot.DeviceReadings.FirstOrDefault(r => r.SensorId == sensor.Id);
+                        var lines = LabelLines(sensor.Name);
+                        <g class="mesh-node mesh-device @(sensor.Status == "offline" ? "critical" : sensor.Status == "warning" ? "warning" : "")"
+                           transform="@($"translate({group.DeviceX} {group.DeviceY(index)})")">
+                            <title>@sensor.Name - @sensor.Status - @(reading?.DisplayValue ?? "Awaiting packet")</title>
+                            <rect x="-110" y="-34" width="220" height="68" />
+                            <text y="@(lines.Length == 1 ? 5 : -5)">
+                                @for (int line = 0; line < lines.Length; line++)
+                                {
+                                    <tspan x="0" dy="@(line == 0 ? 0 : 19)">@lines[line]</tspan>
+                                }
+                            </text>
+                            <circle cx="97" cy="-22" r="4" />
+                        </g>
+                    }
+                    @if (group.Devices.Length > 3)
+                    {
+                        <g class="mesh-node mesh-more"><text x="@group.DeviceX" y="@(group.Y + 142)">+@(group.Devices.Length - 3) more in the registry</text></g>
+                    }
+                }
+            </g>
+        </svg>
+    </div>
+    <div class="mesh-legend"><span><i class="online"></i>Online</span><span><i class="warning"></i>Warning</span><span><i class="packet-route"></i>New packet</span><span>@Sensors.Count registered devices</span></div>
+    <p class="mesh-model-note">Illustrative routes grouped from registered locations, not measured radio links. Status comes from the gateway's connection simulation. Up to three devices per location are shown.</p>
+</article>

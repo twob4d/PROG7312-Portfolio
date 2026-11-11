@@ -1,0 +1,51 @@
+<div class="modal-layer" role="presentation" @onclick="Closed">
+    <section class="modal modal-open" role="dialog" aria-modal="true" aria-labelledby="registerTitle" @onclick:stopPropagation>
+        <form @onsubmit="RegisterSensor" @onsubmit:preventDefault>
+            <div class="modal-header">
+                <div>
+                    <span class="section-index">NEW EDGE DEVICE</span>
+                    <h2 id="registerTitle">Register sensor</h2>
+                </div>
+                <button class="close-button" type="button" aria-label="Close" @onclick="Closed">×</button>
+            </div>
+            <p>Add a sensor to the gateway registry. It will appear in the live ingestion feed immediately.</p>
+            <div class="form-grid">
+                <label>
+                    <span>Device name</span>
+                    <input @bind="NewSensor.Name" maxlength="80" required />
+                </label>
+                <div class="form-field">
+                    <label for="device-mac">MAC address</label>
+                    <div class="input-action-row">
+                        <input id="device-mac" @bind="NewSensor.MacAddress" placeholder="8A:4F:2C:91:07:DE" maxlength="17" required />
+                        <label class="scan-control">
+                            <span class="scan-icon" aria-hidden="true">▦</span>
+                            <span>@(Scanning ? "Scanning…" : "Scan QR")</span>
+                            <InputFile OnChange="ScanDeviceId" accept="image/*" capture="environment" class="scanner-input" />
+                        </label>
+                    </div>
+                </div>
+                <label>
+                    <span>Deployment location</span>
+                    <input @bind="NewSensor.Location" maxlength="120" placeholder="Hydroponics - Zone 03" aria-describedby="location-help" required />
+                    <small id="location-help">Zone - Sub-zone within Smart-X Campus. Valid new locations create branches in the deployment tree.</small>
+                </label>
+                <label>
+                    <span>Sensor category</span>
+                    <select @bind="NewSensor.Category">
+                        <option>Environment</option>
+                        <option>Power</option>
+                        <option>Actuator</option>
+                        <option>Security</option>
+                    </select>
+                </label>
+            </div>
+            <div class="form-error @(ScanSucceeded ? "form-success" : string.Empty)" role="status">@RegistrationError</div>
+            <div class="modal-actions">
+                <button class="secondary-button" type="button" @onclick="GenerateRandomSensor">Generate random sensor</button>
+                <button class="secondary-button" type="button" @onclick="Closed">Cancel</button>
+                <button class="primary-button" type="submit" disabled="@Saving">@(Saving ? "Registering…" : "Register device")</button>
+            </div>
+        </form>
+    </section>
+</div>

@@ -1,0 +1,35 @@
+<div class="tree-node @(IsRoot ? "tree-root" : string.Empty) @(ValidatedPaths.Contains(NodePath) ? "is-valid" : string.Empty) @(CheckingNode == NodePath ? "is-checking" : string.Empty)" data-sensor-id="@Node.SensorId">
+    <div class="node-content">
+        <i class="node-square"></i>
+        <span>@Node.Name</span>
+        <span class="node-type">@Node.Type</span>
+    </div>
+    @if (Node.Children.Length > 0)
+    {
+        <div class="tree-children">
+            @foreach (DeploymentNode child in Node.Children)
+            {
+                <TreeNodeView Node="child" ParentPath="@NodePath" ValidatedPaths="ValidatedPaths" CheckingNode="@CheckingNode" />
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public DeploymentNode Node { get; set; } = default!;
+
+    [Parameter]
+    public bool IsRoot { get; set; }
+
+    [Parameter]
+    public IReadOnlySet<string> ValidatedPaths { get; set; } = new HashSet<string>();
+
+    [Parameter]
+    public string? ParentPath { get; set; }
+
+    private string NodePath => ParentPath is null ? Node.Name : ParentPath + " → " + Node.Name;
+
+    [Parameter]
+    public string? CheckingNode { get; set; }
+}

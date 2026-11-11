@@ -1,0 +1,54 @@
+<section class="view active-view">
+    <div class="page-heading compact">
+        <div>
+            <span class="eyebrow">DEVICE ATTACHMENTS</span>
+            <h1>Configuration files.</h1>
+            <p>Keep logs, photos, and configuration records with their device.</p>
+        </div>
+    </div>
+    <div class="files-layout">
+        <article class="panel upload-panel">
+            <span class="upload-icon">⇧</span>
+            <h2>Attach a device file</h2>
+            <p>Select a local file and associate it with a sensor.<br />Maximum file size: 5 MB.</p>
+            <select @bind="UploadSensorId" @bind:after="LoadFilesAsync" disabled="@ReadOnly">
+                @foreach (SensorDevice sensor in Sensors)
+                {
+                    <option value="@sensor.Id">@sensor.Name</option>
+                }
+            </select>
+            <InputFile class="blazor-file-input" OnChange="HandleFileSelected" disabled="@ReadOnly" />
+            <small>@FileStatus</small>
+        </article>
+        <article class="panel file-list-panel">
+            <div class="panel-heading">
+                <div>
+                    <span class="panel-kicker">RECENT UPLOADS</span>
+                    <h2>Attached files</h2>
+                </div>
+            </div>
+            @if (UploadedFiles.Count == 0)
+            {
+                <div class="file-empty">
+                    <span>□</span>
+                    <p>No files attached yet.</p>
+                </div>
+            }
+            else
+            {
+                @foreach (SensorAttachment file in UploadedFiles)
+                {
+                    <div class="file-item">
+                        <span class="file-type">@Path.GetExtension(file.FileName).TrimStart('.').ToUpperInvariant()</span>
+                        <span>
+                            <strong>@file.FileName</strong>
+                            <small>@(Sensors.FirstOrDefault(s => s.Id == file.SensorId)?.Name) - @((file.Size / 1024d).ToString("0.0")) KB - encrypted</small>
+                        </span>
+                        <time>@file.UploadedAt.ToString("HH:mm")</time>
+                        <a class="text-button" href="@($"api/sensors/{file.SensorId}/files/{file.Id}")" download="@file.FileName">Download</a>
+                    </div>
+                }
+            }
+        </article>
+    </div>
+</section>

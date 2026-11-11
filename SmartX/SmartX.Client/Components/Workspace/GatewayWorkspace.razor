@@ -1,0 +1,65 @@
+@implements IAsyncDisposable
+
+<div class="app-shell">
+    <WorkspaceHeader User="Api.Session.User!" CurrentView="CurrentView" LastSync="LastSync"
+                     ViewChanged="ShowView" ChangePillar="ChangePillar" SignedOut="SignedOut" />
+    <main class="main-content">
+        @if (ReadOnly)
+        {
+            <div class="guest-banner" role="status">Guest demo - seeded mock telemetry - read-only access</div>
+        }
+        @if (Snapshot is null)
+        {
+            <p role="status">Loading gateway data…</p>
+            <button class="secondary-button" type="button" @onclick="RefreshDataAsync">Retry connection</button>
+        }
+        else
+        {
+            <div hidden="@(CurrentView != WorkspaceView.Overview)">
+                <OverviewView Snapshot="DisplaySnapshot" Sensors="ObservedSensors" LastSync="LastSync" ReadOnly="ReadOnly"
+                              RadarAlerts="Radar.History" RadarActiveAlerts="Radar.ActiveFaultCount"
+                              RegisterRequested="OpenRegistration" MonitoringRequested="() => ShowView(WorkspaceView.Monitoring)"
+                              FacilityRequested="() => ShowView(WorkspaceView.Facility)"
+                              NoticeRequested="ShowNotice" RefreshRequested="RefreshDataAsync" />
+            </div>
+            <div hidden="@(CurrentView != WorkspaceView.Monitoring)">
+                <MonitoringView Snapshot="DisplaySnapshot" Sensors="Sensors" LastSync="LastSync"
+                                Active="true"
+                                Simulation="Radar" DetectionsChanged="RadarDetectionsChanged" />
+            </div>
+            <div hidden="@(CurrentView != WorkspaceView.Facility)">
+                <FacilityView Snapshot="DisplaySnapshot" Sensors="ObservedSensors" />
+            </div>
+            <div hidden="@(CurrentView != WorkspaceView.Sensors)">
+                <SensorsView Sensors="ObservedSensors" ReadOnly="ReadOnly" RegisterRequested="OpenRegistration" />
+            </div>
+            <div hidden="@(CurrentView != WorkspaceView.Telemetry)">
+                <TelemetryView Snapshot="DisplaySnapshot" Sensors="Sensors" ReadOnly="ReadOnly" RefreshRequested="RefreshDataAsync" />
+            </div>
+            <div hidden="@(CurrentView != WorkspaceView.CommandStream)">
+                <CommandStreamView Active="@(CurrentView == WorkspaceView.CommandStream)" ReadOnly="ReadOnly" />
+            </div>
+            <div hidden="@(CurrentView != WorkspaceView.Deployment)">
+                @if (Topology is null)
+                {
+                    <section class="view active-view"><div class="panel"><div class="command-panel-body"><p>Topology is unavailable right now. The other gateway views remain available.</p><button class="secondary-button" type="button" @onclick="RefreshDataAsync">Retry topology</button></div></div></section>
+                }
+                else
+                {
+                    <DeploymentView Topology="Topology" />
+                }
+            </div>
+            <div hidden="@(CurrentView != WorkspaceView.Files)">
+                <FilesView Sensors="Sensors" ReadOnly="ReadOnly" />
+            </div>
+        }
+    </main>
+</div>
+@if (RegistrationOpen && !ReadOnly)
+{
+    <RegisterDeviceDialog Closed="() => RegistrationOpen = false" Registered="DeviceRegistered" />
+}
+@if (!string.IsNullOrWhiteSpace(Notice))
+{
+    <ToastNotification Message="@Notice" Version="NoticeVersion" Dismissed="DismissNotice" />
+}

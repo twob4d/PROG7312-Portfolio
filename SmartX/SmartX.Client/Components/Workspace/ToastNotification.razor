@@ -1,0 +1,46 @@
+@implements IDisposable
+
+<div class="toast-region">
+    <div class="toast" @key="Version">
+        <span role="status" aria-live="polite" aria-atomic="true">@Message</span>
+        <button type="button" class="toast-dismiss" aria-label="Dismiss notification" @onclick="Dismissed">×</button>
+    </div>
+</div>
+
+@code {
+    [Parameter] public string Message { get; set; } = "";
+    [Parameter] public long Version { get; set; }
+    [Parameter] public EventCallback Dismissed { get; set; }
+    private long _shownVersion = -1;
+    private CancellationTokenSource? _expiry;
+
+    protected override void OnParametersSet()
+    {
+        if (_shownVersion == Version) return;
+        _shownVersion = Version;
+        _expiry?.Cancel();
+        _expiry?.Dispose();
+        _expiry = new CancellationTokenSource();
+        _ = DismissAfterDelayAsync(_expiry.Token);
+    }
+
+    private async Task DismissAfterDelayAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(4), cancellationToken);
+            await InvokeAsync(async () =>
+            {
+                if (!cancellationToken.IsCancellationRequested)
+                    await Dismissed.InvokeAsync();
+            });
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    public void Dispose()
+    {
+        _expiry?.Cancel();
+        _expiry?.Dispose();
+    }
+}

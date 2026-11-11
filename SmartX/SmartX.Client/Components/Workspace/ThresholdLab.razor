@@ -1,0 +1,23 @@
+<article class="panel threshold-lab-panel">
+            <div class="panel-heading">
+                <div>
+                    <span class="panel-kicker">OPERATOR PLAYGROUND</span>
+                    <h2>Threshold lab</h2>
+                </div>
+                <span class="mono">WHAT-IF SIMULATION</span>
+            </div>
+            <div class="threshold-lab-body">
+                <div>
+                    <p>Test a power limit against the live mesh without changing gateway settings. The range expands automatically for higher loads.</p>
+                    <label for="scenario-threshold">Alarm limit <strong>@ScenarioThreshold W</strong></label>
+                    <input id="scenario-threshold" type="range" min="0" max="@MaximumThreshold" step="10"
+                           @bind="ScenarioThreshold" @bind:event="oninput" />
+                    <div class="threshold-scale"><span>0 W</span><span>@MaximumThreshold.ToString("N0") W</span></div>
+                </div>
+                <div class="threshold-result @(ScenarioTriggered ? "triggered" : "safe")" role="status" aria-live="polite">
+                    <span class="pulse"></span>
+                    <strong>@(ScenarioTriggered ? "Would trigger" : "Within limit")</strong>
+                    <small>Live load @Snapshot.AggregatePower W</small>
+                </div>
+            </div>
+        </article>

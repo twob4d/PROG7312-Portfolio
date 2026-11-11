@@ -1,0 +1,67 @@
+<section class="pillar-view">
+    <header class="pillar-header">
+        <div class="brand-lockup brand-lockup--light">
+            <span class="brand-mark" aria-hidden="true">
+                <i>
+                </i>
+                <i>
+                </i>
+                <i>
+                </i>
+                <i>
+                </i>
+            </span>
+            <span>SMART–X</span>
+        </div>
+        <div class="gateway-state gateway-state--dark">
+            <span class="pulse">
+            </span>
+            <div>@(User.IsGuest ? "Guest demo" : "Authenticated")<small>@User.DisplayName</small>
+            </div>
+        </div>
+        <button class="light-outline-button" type="button" @onclick="SignedOut">Sign out</button>
+    </header>
+    <div class="pillar-content">
+        <span class="eyebrow eyebrow--light">SELECT OPERATING MODE</span>
+        <div class="pillar-intro">
+            <h1>Choose your<br />architectural pillar.</h1>
+            <p>Each pillar represents a layer of the Smart-X ecosystem. Select a workspace to continue.</p>
+        </div>
+        <div class="pillar-grid">
+            <button class="pillar-choice available" type="button" @onclick="() => Entered.InvokeAsync(WorkspaceView.Overview)">
+                <span class="availability">
+                    <i>
+                    </i>Available now</span>
+                <span class="pillar-choice-icon">⇅</span>
+                <strong>Sensor data ingestion</strong>
+                <small>Register edge devices, inspect typed telemetry and monitor anomalies in real time.</small>
+                <span class="pillar-enter">Enter workspace <b>→</b>
+                </span>
+            </button>
+            <button class="pillar-choice available" type="button" @onclick="() => Entered.InvokeAsync(WorkspaceView.CommandStream)">
+                <span class="availability"><i></i>Available now</span>
+                <span class="pillar-choice-icon">⌁</span>
+                <strong>Command stream &amp; history</strong>
+                <small>Send device commands and review the complete telemetry event ledger.</small>
+                <span class="pillar-enter">Open command stream <b>→</b></span>
+            </button>
+            <button class="pillar-choice" type="button" disabled title="Planned for the final PoE" aria-label="Mesh routing and topology, planned for the final PoE">
+                <span class="availability locked">Locked - Final PoE</span>
+                <span class="pillar-choice-icon">◎</span>
+                <strong>Mesh routing &amp; topology</strong>
+                <small>Configure network routes and optimise node-to-node communication paths.</small>
+                <span class="pillar-enter">Coming later</span>
+            </button>
+        </div>
+        <footer class="pillar-footer">
+            <span>Gateway SXM-GW-01</span>
+            <span>7 seeded devices - simulation mode</span>
+        </footer>
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public GatewayUser User { get; set; } = default!;
+    [Parameter] public EventCallback<WorkspaceView> Entered { get; set; }
+    [Parameter] public EventCallback SignedOut { get; set; }
+}

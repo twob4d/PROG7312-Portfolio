@@ -1,0 +1,26 @@
+@page "/"
+@implements IDisposable
+@inject GatewayApi Api
+
+<PageTitle>Smart-X - Mesh Command</PageTitle>
+
+@if (Initializing)
+{
+    <main class="session-loading" role="status">Connecting to the gateway…</main>
+}
+else if (Api.Session.User is null)
+{
+    <LoginPanel SignedIn="OnSignedIn" InitialError="Error" />
+}
+else if (!InWorkspace)
+{
+    <PillarSelector User="Api.Session.User" Entered="EnterWorkspace" SignedOut="SignOut" />
+}
+else
+{
+    <GatewayWorkspace InitialView="InitialView" ChangePillar="() => InWorkspace = false" SignedOut="SignOut" />
+}
+@if (Api.Session.User is not null && !string.IsNullOrWhiteSpace(Error))
+{
+    <div class="toast-region" role="alert"><div class="toast">@Error</div></div>
+}
