@@ -45,12 +45,12 @@
                 <small>Send device commands and review the complete telemetry event ledger.</small>
                 <span class="pillar-enter">Open command stream <b>→</b></span>
             </button>
-            <button class="pillar-choice" type="button" disabled title="Planned for the final PoE" aria-label="Mesh routing and topology, planned for the final PoE">
-                <span class="availability locked">Locked - Final PoE</span>
+            <button class="pillar-choice available" type="button" @onclick="() => Entered.InvokeAsync(WorkspaceView.MeshRouting)">
+                <span class="availability"><i></i>Available now</span>
                 <span class="pillar-choice-icon">◎</span>
                 <strong>Mesh routing &amp; topology</strong>
-                <small>Configure network routes and optimise node-to-node communication paths.</small>
-                <span class="pillar-enter">Coming later</span>
+                <small>Trace self-healing sensor routes, inspect the minimum spanning tree and query telemetry history.</small>
+                <span class="pillar-enter">Open mesh routing <b>→</b></span>
             </button>
         </div>
         <footer class="pillar-footer">
