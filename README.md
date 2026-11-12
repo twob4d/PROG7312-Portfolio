@@ -1,122 +1,130 @@
-# Smart-X Part 2
+# Smart-X Part 3
 
-Smart-X combines the Part 1 sensor ingestion workspace with a Part 2 real-time command stream. Operators can inspect incoming telemetry, find devices by name, MAC address, location, category or alert state, issue simulated actuator overrides, and review evidence-based suggestions. The mesh routing module remains a placeholder for the final project.
+Smart-X brings the Part 1 sensor workspace, the Part 2 command stream, and the Part 3 mesh routing workspace into one application. The gateway is an ASP.NET Core API and the browser client is Blazor WebAssembly. Part 3 adds a weighted network graph, gateway reachability, sensor-to-gateway routes, and timestamp-filtered telemetry history. The seeded devices make the workflow usable without ESP32 hardware. Wireless links and actuator actions are simulated.
 
 ## Run the application
 
-From the repository root:
+### Local .NET setup
+
+Install the **.NET 10 SDK** and use a modern browser. The first package restore needs an internet connection. From the repository root, run:
 
 ```powershell
-dotnet run --project SmartX/SmartX/SmartX.csproj
+dotnet restore SmartX/SmartX.Tests/SmartX.Tests.csproj
+dotnet build SmartX/SmartX/SmartX.csproj
+dotnet test SmartX/SmartX.Tests/SmartX.Tests.csproj
+dotnet run --project SmartX/SmartX/SmartX.csproj --launch-profile http
 ```
 
-Open `http://localhost:5048`. Select **API Key** and use the local development key `smartx-local-key`, then choose **Command stream & history** from the operating-mode menu or **Command stream** in the workspace navigation. The development key is a local fallback in `ApiKeyVerifier`; configure `Authentication:ApiKey:Key` for a different environment. Guest mode has a separate read-only seeded feed, so use operator mode to record searches or commands.
+Open `http://localhost:5048`. This local run serves the API and the Blazor client from the same ASP.NET Core host. `http://localhost:5048/api/health` checks the gateway, and `http://localhost:5048/swagger` shows the API in Development mode.
 
-The navigation keeps Part 1 sensor data ingestion and Part 2 command history in the same workspace. Switching views does not clear the command page's search and control state, and the page refreshes its telemetry snapshot every three seconds.
+Choose **Guest** and **Enter as guest** to explore the seeded, read-only demonstration. To register devices, submit readings, or use command controls, choose **API Key** and enter the local Development key `smartx-local-key`. This key is a fallback in `ApiKeyVerifier` for Development only. Configure `Authentication:ApiKey:Key` for other environments. Firebase email/password and Google sign-in are available when their provider settings are configured. Do not put production keys in the repository.
 
-### Run with Docker
+### Run the separated frontend and backend with Docker
 
-Start Docker Desktop with Linux containers enabled. From the repository root, build the image and run it in PowerShell:
+Start Docker Desktop with Linux containers enabled. Stop the local `dotnet run` process first, since both run modes use port `5048`. From the repository root, run:
 
 ```powershell
-docker build -t smartx:part2 .
-docker run -d --name smartx -p 127.0.0.1:5048:8080 -e ASPNETCORE_ENVIRONMENT=Development -v smartx-data:/app/data -v smartx-keys:/app/.data-protection smartx:part2
+docker compose up --build -d
+docker compose ps
 ```
 
-Open `http://localhost:5048`. Select **API Key** and enter `smartx-local-key`. The example uses Development mode for the local API key and HTTP login, and binds only to your computer's loopback address. Port `5048` is on your computer and port `8080` is inside the container. If port `5048` is already in use, change the middle number in `-p 127.0.0.1:5048:8080` and open that new localhost port.
+Open `http://localhost:5048`. Compose builds two images. The **frontend** container uses Nginx to serve the published Blazor files and forwards `/api` and `/swagger` to the **backend** container. Only the frontend is bound to `127.0.0.1:5048` on your computer. The backend stays on the internal Compose network, so browser API requests and session cookies use the same origin.
 
-The `smartx-data` volume keeps registered devices, command and search history, predictive incidents, and encrypted attachments. The `smartx-keys` volume keeps the gateway's authentication keys. Both survive stopping or replacing the container. The Docker container starts with its own data; existing files in your local `SmartX/SmartX/App_Data` folder are not copied into these volumes.
+The Compose file uses Development mode for the local demonstration. Guest mode and the Development key above work in Docker too. Docker starts with its own data, so files from a local `SmartX/SmartX/App_Data` directory are not copied into the containers. The `app_data` volume keeps registered devices, command evidence, and encrypted attachments. The `data_protection` volume keeps authentication and attachment-protection keys. Both volumes survive `docker compose down`. The Part 3 AVL history index is held in memory. After a backend restart, the earlier readings are gone and the index is rebuilt from seeded and new simulated readings.
 
-To stop and restart the same container:
+Useful Docker commands:
 
 ```powershell
-docker stop smartx
-docker start smartx
+docker compose logs -f backend
+docker compose down
+docker compose up --build -d
 ```
 
-After changing the code, replace the container while keeping both volumes:
+The first command follows backend logs until you press Ctrl+C. The second stops the containers and keeps their named volumes. The third rebuilds and starts them after code changes. If port `5048` is busy, set another host port before starting Compose, for example `$env:SMARTX_PORT = 5050`, then open `http://localhost:5050`.
 
-```powershell
-docker stop smartx
-docker rm smartx
-docker build -t smartx:part2 .
-docker run -d --name smartx -p 127.0.0.1:5048:8080 -e ASPNETCORE_ENVIRONMENT=Development -v smartx-data:/app/data -v smartx-keys:/app/.data-protection smartx:part2
-```
+## Part 3 features and data structures
 
-Use `docker logs smartx` to check startup messages. The health endpoint is `http://localhost:5048/api/health`.
+Open **Mesh routing & topology** from the operating-mode menu, or **Mesh routing** from the workspace navigation. The other two modes remain available in the same application. The mesh page shows the active sensors, modeled links, minimum spanning tree cost, and selected route cost. It also has a draggable network map, a route panel, a connectivity panel, and telemetry history for the selected sensor.
 
-## Part 2 features and data structures
-
-The gateway receives real or simulated device packets through `POST /api/telemetry`. The **Simulate a sensor reading** control uses that same API route. `CommandStreamService` holds the named structures below:
-
-| Structure | Purpose |
+| Structure or algorithm | Role in Part 3 |
 | --- | --- |
-| `TelemetryQueue` (`Queue<DeviceTelemetry>`) | Processes ordinary packets in first-in, first-out order. |
-| `CriticalAlertQueue` (`PriorityQueue<DeviceTelemetry, int>`) | Processes critical packets ahead of ordinary packets. |
-| `CommandUndoStack` (`Stack<DeviceCommand>`) | Reverses the latest eligible manual override safely. |
-| `DeviceRegistry` (`Dictionary<Guid, SensorDevice>`) | Finds registered devices directly by their unique IDs. |
-| `SensorTimeline` (`SortedDictionary<DateTimeOffset, List<DeviceTelemetry>>`) | Keeps readings in time order, including readings with the same timestamp. |
-| `DisconnectedNodes` and active-error `HashSet`s | Track unique warnings and suppress duplicate disconnect or critical alerts. |
+| Per-sensor AVL trees in `TelemetryHistoryIndex` | Index readings by UTC timestamp and arrival sequence so duplicate timestamps remain distinct and date ranges can be queried efficiently. Subtree sizes support fast match counts. |
+| Weighted, undirected graph in `MeshGraph` | Represents the gateway and sensors as vertices and candidate wireless links as edges with estimated costs. |
+| Breadth-first search | Finds sensors reachable from the gateway, their discovery order, and their hop counts. Sensors not visited are reported as unreachable. |
+| Kruskal's algorithm with disjoint sets | Selects the lowest combined-cost links without cycles. Disconnected components produce a minimum spanning forest. |
+| Dijkstra's algorithm with `PriorityQueue` | Finds the lowest-cost route from the selected sensor to the gateway across the full active graph. |
 
-Critical thresholds are moisture below 20%, power above 700 W, and temperature outside 0-40 °C. The command page shows priority alerts, a sorted telemetry timeline, current actuator state, an override ledger, recent searches, learned patterns, and suggested actions. The device registry can be searched by name, MAC address or location and filtered by category and active alert state.
+The AVL index keeps at most **16,384 readings across sensors** in memory. In a balanced tree, insertion and the boundary counts take **O(log n)**, while returning `k` range results takes **O(log n + k)**. The history API returns at most 500 of the newest matching readings in one request. This is a recent-history index, not a durable archive.
 
-### Manual overrides
+`MeshGraph.Build` creates candidate links from deployment location groups and signal strength. Weaker signals and longer modeled jumps increase link cost. These costs are estimates, not radio distance or measured electrical power. The graph removes an offline sensor's existing links before recalculating routes. It does not invent a new connection to make an outage look successful.
 
-Operators can activate or deactivate a simulated pump, relay or valve, add a reason, and optionally set a return timer. The API accepts durations from 1 to 3600 seconds; the UI offers common durations. A timed override restores the previous state when it expires, or the operator can end it early. **Undo last** reverses the latest eligible manual command without crashing when there is nothing to undo. Commands and automatic returns appear in the ledger, and later simulated actuator readings follow the commanded state. No physical hardware is controlled.
+Breadth-first search takes **O(V + E)** for `V` vertices and `E` active links. Kruskal's link sort takes **O(E log E)**. Dijkstra finds the selected sensor's least-cost route using non-negative link weights. **The minimum spanning tree and the shortest individual route answer different questions:** the tree minimizes the total cost of links across the network, while Dijkstra can use a non-tree link to find a cheaper path for one sensor. The page displays both results rather than treating them as the same route.
 
-`GET /api/command-stream` returns the dashboard snapshot. Operators use `POST /api/command-stream/search`, `POST /api/command-stream/commands`, `POST /api/command-stream/undo`, and `POST /api/command-stream/overrides/{deviceId}/revert`. Command, search, incident and timer history is saved under the configured `Storage:Path` (default `App_Data`). This local data directory is ignored by Git.
+### Use the mesh workspace
 
-## How the predictive engine learns
+1. Select a sensor in **Trace sensor**. The list shows each name and unique MAC address. You can also click a node on the map. The dashed highlighted route, route steps, hop count, and cost update for that sensor.
+2. Drag a node icon or name card to separate crossing links. The links follow its display position. **Reset layout** restores the default positions. Moving a drawing does not change the calculated graph.
+3. Choose a sensor in **Test node outage** to remove that node's links for a read-only calculation. Compare the route and the **Connectivity & failover** lists, then choose **None · live status** to return to the current device status. This test does not change the registered device.
+4. In **Sensor telemetry history**, set **From** and **To**, choose how many recent results to show, and select **Apply range**. **Clear** removes the time bounds. The table lists timestamp, metric, and value, along with the count of matching retained readings.
 
-The engine records each critical sensor fault as an incident. A normal reading resolves that incident. A dictionary-backed pattern index associates focused device searches and the first state-changing operator command made within ten minutes of a fault. It groups incidents by sensor, metric, target device and action over a rolling 30-day window. Broad category or alert-only filters are still recorded but cannot train a device-specific pattern. A command later undone by the operator does not count as successful evidence; a timed override that returns as planned does.
+The map draws up to 48 nodes to stay readable. Route, reachability, and tree calculations use the full network returned by the API. For a larger registry, use the sensor selector and result panels to inspect sensors beyond the drawn set.
 
-A command pattern becomes **Ready** only after the same response appears in at least two separate resolved incidents and at least 60% of that sensor's resolved incidents support it. The target actuator must also be online and in the same facility before an action is suggested. Repeated focused searches can teach a device-lookup suggestion even without a command. The displayed pattern score is the smoothed ratio `(matching incidents + 1) / (resolved incidents + 2)`. It ranks historical support and is not a probability that an action is safe.
+## Recorded Part 3 evidence
 
-The engine also evaluates current moisture, power and temperature values. Critical and near-threshold readings can create insights **before** the next search. With at least three readings, it checks a consistent time-based trend and shows a forecast only when the trend projects a threshold crossing within five minutes. The dashboard explains which earlier incidents and searches support each learned recommendation. Suggestions are advisory: selecting **Review override** prepares the control form, and only an operator can issue the command.
+These screenshots were captured from the running application on 12 November 2026. They show **different moments** of the simulator, so the active-node count, tree cost, and history count do not all belong to one network snapshot. A fresh run will produce different readings and can show a different temporary device status.
 
-### Recorded evidence
+The mesh summary shows **6 of 7 active sensors**, **11 modeled links**, a spanning-tree cost of **98**, and a selected route cost of **15**. The controls show the selected sensor by name and MAC address and provide a read-only outage selector.
 
-The following results were observed on the local development gateway on **14 October 2026**. All readings, searches and commands went through the application's API. No history file was edited to manufacture a pattern. Before the original evidence run, the gateway had three resolved incidents and no learned patterns. Twelve new resolved incidents, twelve focused searches and twelve matching state-changing commands produced the first two Ready patterns. At the start of this screenshot run, further operator-created evidence had brought the local copy to 18 resolved incidents, 30 recorded searches and three Ready patterns:
+![Mesh summary and sensor and outage controls](docs/screenshots/mesh-summary.png)
 
-| Observed pattern | Matching command incidents | Focused search incidents | Score | Status |
-| --- | ---: | ---: | ---: | --- |
-| Main Inverter high power -> deactivate Smart Relay | 6 of 6 | 6 | 88% | Ready |
-| Grow Bed B low moisture -> activate Pump A | 3 of 3 | 3 | 80% | Ready |
-| Reservoir Alpha low moisture -> activate Pump A | 6 of 7 | 6 | 78% | Ready |
+The map shows named sensor cards with MAC addresses, device icons, link types, and an offline Pump A. The highlighted path and link endpoints remain visible while nodes can be moved for a clearer view.
 
-![Learned response patterns with incident and search counts](docs/screenshots/predictive-patterns.jpg)
+![Active network map with sensor labels and an offline device](docs/screenshots/mesh-network-map.png)
 
-With Pump A inactive and Smart Relay active, a fresh **24% Reservoir Alpha moisture** reading and **660 W Main Inverter power** reading produced early-warning suggestions to consider activating the pump and deactivating the relay. These were returned without a new search. Each suggestion cited its matching response incidents and preceding search incidents; neither command was executed automatically.
+In another capture, the selected Reservoir Alpha route has **one hop** to the gateway at modeled cost **15**. The Kruskal panel reports **six tree links** at combined cost **102**. The separate values make the difference between a sensor route and a network-wide tree visible.
 
-![Suggested pump and relay actions backed by earlier incidents](docs/screenshots/predictive-suggestions.jpg)
+![Sensor-to-gateway route beside the minimum spanning tree summary](docs/screenshots/mesh-route.png)
 
-A later focused search for **Pump A** showed a live warning for Reservoir Alpha beside the matching device, cited six earlier command and search episodes, and offered a link to review the device control. The search was recorded in recent history. This demonstrates that searching contributes to and uses the predictive evidence.
+The breadth-first search panel shows a snapshot with **7 reachable sensors**, **0 disconnected**, and **0 offline**. It lists gateway discovery order, hop counts, and MAC addresses.
 
-![Search intelligence linking Pump A to Reservoir Alpha and earlier responses](docs/screenshots/predictive-search.jpg)
+![Gateway connectivity and breadth-first discovery order](docs/screenshots/mesh-connectivity.png)
 
-These screenshots reflect one local data set. Because `App_Data` is ignored by Git, a fresh checkout must build its own history through the application. Live early-warning readings age out after ten minutes without a new reading, while recorded patterns persist across restarts.
+The AVL history panel shows a date range returning **10 matching readings** for a sensor with **377 retained readings**. It displays the newest matching readings with their timestamps, metric, and values. The **Show** selector limits the number returned, while the matching count describes the retained readings in the chosen range.
+
+![Timestamp range filter and matching sensor telemetry history](docs/screenshots/mesh-history.png)
 
 ### Reproduce the evidence yourself
 
-1. Sign in as an operator and open **Command stream & history**. The **Learned response patterns** panel shows any already recorded patterns.
-2. To create a new pattern, send a critical reading such as **12% moisture** for Reservoir Alpha. Search for a related actuator such as **Pump A**, issue a state-changing override, then send a normal reading such as **65% moisture** to resolve the incident.
-3. Repeat that sequence in a separate incident. Return the actuator to its starting state between incidents so the next override changes its state. After two matching resolved incidents and sufficient support, the pattern can become Ready.
-4. To see how searching contributes, look at **Search intelligence** after a focused search. Broad filters alone do not train a specific device match.
-5. To see a recommendation before searching, keep Pump A inactive and Smart Relay active, then send **24% moisture** for Reservoir Alpha and **660 W power** for Main Inverter. Open **Suggested actions** and review the cited counts. The dashboard does not issue the suggested overrides for you.
+1. Start the application locally or with Docker, sign in as **Guest** or an operator, and open **Mesh routing & topology**. Guest data is separate from operator data.
+2. Use **Trace sensor** to select Reservoir Alpha or another sensor. Check the route panel and the highlighted map path. Drag a node and use **Reset layout** to restore it.
+3. Choose a sensor in **Test node outage**. Check whether the route changes or the sensor appears under **Cannot reach gateway**. Return the selector to **None · live status** when finished.
+4. Wait for simulated readings, then apply a short time range in **Sensor telemetry history**. Expand or clear the range to compare the result count. Readings are not guaranteed to match the screenshot values.
 
-The simulator offers normal, early-warning and critical values for moisture, power and temperature. It sends readings through the gateway just as a device would, making the workflow repeatable without hardware.
+## API and project layout
+
+`SmartX/SmartX` contains the API controllers, authentication, services, AVL index, and graph algorithms. `SmartX/SmartX.Client` contains the Blazor views. The client links the shared contracts in `SmartX/SmartX/Contracts`, so the browser and server use the same response types. `SmartX/SmartX.Tests` contains the behavior tests. The local .NET run uses one host, while Docker publishes the client as static files and runs the backend separately.
+
+| Route | Purpose |
+| --- | --- |
+| `GET /api/mesh` | Returns the current graph, BFS traversal, minimum spanning tree or forest, and selected route. Optional `target` and `offline` query values accept a sensor GUID or MAC address. |
+| `GET /api/mesh/history/{sensorId}` | Queries the selected sensor's retained readings. Optional `from`, `to`, and `limit` parameters control the range and returned count. `limit` must be between 1 and 500. |
+| `GET /api/health` | Checks that the gateway is running. |
+
+The mesh and history routes require a session. Guest requests use isolated demonstration data. The browser UI supplies the session and query values when you use the controls above.
 
 ## Brief coverage and verification
 
-- **Navigation:** Part 1 ingestion and Part 2 command history are available from the operating-mode menu and workspace navigation; the final-project mesh module is labelled as planned.
-- **Responsive command page:** live readings, search and filters, simulated controls, undo, history, priority alerts and learned suggestions are integrated with the API.
-- **Collections:** FIFO and priority queues, an undo stack, direct device lookup, a sorted timeline and unique alert sets are used for their stated purposes.
-- **Predictive actions:** incidents connect real telemetry with focused searches and manual commands, while live warnings and trends can produce proactive insights.
+- **Integration:** Part 1 ingestion, Part 2 command history, and Part 3 topology are available from the same menus and workspace.
+- **Historical data:** per-sensor AVL trees support timestamp ranges and match counts without scanning an unsorted history list.
+- **Network calculations:** the weighted graph, breadth-first search, Kruskal tree or forest, and Dijkstra route are calculated on the active network.
+- **Interaction:** MAC-labelled nodes can be traced or dragged, routes are highlighted, and an outage can be tested without changing stored status.
 
-Run the behavior tests with:
+Run the automated tests from the repository root:
 
 ```powershell
 dotnet test SmartX/SmartX.Tests/SmartX.Tests.csproj
 ```
 
-The tests cover incident counting, search links, power deactivation, insufficient evidence, exclusion of broad filters, forecasts, undo, timed returns and priority packet ordering.
+On 12 November 2026, **31 tests passed**. The Part 3 cases cover duplicate timestamps, AVL rotations and eviction, range counts, disconnected sensors, alternative routing after an outage, tree and route consistency, and a 2,500-sensor modeled graph. The larger graph test checks algorithm behavior, not real radio throughput. The Docker images also built successfully, and the frontend page, proxied health route, Swagger, and guest login were checked through `http://localhost:5048`.
+
+The application is a simulation. It does not discover ESP32 radio neighbours or control physical actuators. Registered devices and command evidence are saved locally or in Docker volumes, while the AVL reading history is lost on backend restart. The [project completion report](docs/PROJECT_COMPLETION_REPORT.md), [technology recommendations](docs/TECHNOLOGY_RECOMMENDATIONS.md), and [Part 2 evidence](docs/PART2_EVIDENCE.md) provide further context.
