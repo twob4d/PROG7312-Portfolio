@@ -1,0 +1,10 @@
+.git
+.vs
+docs
+**/bin
+**/obj
+**/App_Data
+**/.data-protection
+artifacts
+*.user
+*.suo
