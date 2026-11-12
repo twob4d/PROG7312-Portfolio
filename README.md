@@ -126,5 +126,3 @@ dotnet test SmartX/SmartX.Tests/SmartX.Tests.csproj
 ```
 
 On 12 November 2026, **31 tests passed**. The Part 3 cases cover duplicate timestamps, AVL rotations and eviction, range counts, disconnected sensors, alternative routing after an outage, tree and route consistency, and a 2,500-sensor modeled graph. The larger graph test checks algorithm behavior, not real radio throughput. The Docker images also built successfully, and the frontend page, proxied health route, Swagger, and guest login were checked through `http://localhost:5048`.
-
-The application is a simulation. It does not discover ESP32 radio neighbours or control physical actuators. Registered devices and command evidence are saved locally or in Docker volumes, while the AVL reading history is lost on backend restart. The [project completion report](docs/PROJECT_COMPLETION_REPORT.md), [technology recommendations](docs/TECHNOLOGY_RECOMMENDATIONS.md), and [Part 2 evidence](docs/PART2_EVIDENCE.md) provide further context.
