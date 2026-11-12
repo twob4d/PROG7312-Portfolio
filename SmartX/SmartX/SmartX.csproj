@@ -9,11 +9,16 @@
 			$(DefaultItemExcludes);Client\**\*;Shared\**\*;Tests\**\*;artifacts\**\*;App_Data\**\*;.data-protection\**\*
 		</DefaultItemExcludes>
 	</PropertyGroup>
+	<PropertyGroup Condition="'$(SeparateFrontend)' == 'true'">
+		<DefineConstants>$(DefineConstants);SEPARATE_FRONTEND</DefineConstants>
+	</PropertyGroup>
 
   <ItemGroup>
 <ProjectReference Include="..\SmartX.Client\SmartX.Client.csproj"
-                  ReferenceOutputAssembly="false" />
-    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.12" />
+                  ReferenceOutputAssembly="false"
+                  Condition="'$(SeparateFrontend)' != 'true'" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.12"
+                      Condition="'$(SeparateFrontend)' != 'true'" />
     <PackageReference Include="Swashbuckle.AspNetCore" Version="10.2.3" />
   </ItemGroup>
 

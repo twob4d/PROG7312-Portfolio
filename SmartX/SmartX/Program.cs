@@ -26,14 +26,18 @@ builder.Services.AddSingleton<EncryptedAttachmentStore>();
 builder.Services.AddSingleton<AttachmentProtectionKeys>();
 
 var app = builder.Build();
+#if !SEPARATE_FRONTEND
 if (app.Environment.IsDevelopment()) app.UseWebAssemblyDebugging();
+#endif
 if (app.Environment.IsDevelopment())
 {
     app.UseGatewaySwagger();
 }
 
+#if !SEPARATE_FRONTEND
 app.UseBlazorFrameworkFiles();
 app.UseStaticFiles();
+#endif
 app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
@@ -41,5 +45,7 @@ app.UseRateLimiter();
 app.MapControllers();
 app.MapGet("/api/health", () => Results.Ok(new { status = "operational", gateway = "SXM-GW-01" }));
 app.Map("/api/{**path}", () => Results.NotFound());
+#if !SEPARATE_FRONTEND
 app.MapFallbackToFile("index.html");
+#endif
 app.Run();
