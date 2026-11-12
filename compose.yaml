@@ -1,0 +1,36 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: SmartX/SmartX/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      Storage__Path: /app/App_Data
+    expose:
+      - "8080"
+    volumes:
+      - app_data:/app/App_Data
+      - data_protection:/app/.data-protection
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8080/api/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      dockerfile: SmartX/SmartX.Client/Dockerfile
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${SMARTX_PORT:-5048}:80"
+    restart: unless-stopped
+
+volumes:
+  app_data:
+  data_protection:
