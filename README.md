@@ -2,6 +2,10 @@
 
 Smart-X brings the Part 1 sensor workspace, the Part 2 command stream, and the Part 3 mesh routing workspace into one application. The gateway is an ASP.NET Core API and the browser client is Blazor WebAssembly. Part 3 adds a weighted network graph, gateway reachability, sensor-to-gateway routes, and timestamp-filtered telemetry history. The seeded devices make the workflow usable without ESP32 hardware. Wireless links and actuator actions are simulated.
 
+## YouTube Link
+
+https://youtu.be/CWCIre0x77Q?si=Z9e0IBtcDbH4fgcp
+
 ## Run the application
 
 ### Local .NET setup
